@@ -66,6 +66,19 @@ export function buildSheet(r, spec) {
     return sheet;
   }
 
+  // FRQ auto-fix: the slips that kept the code from compiling, each with the student's line and the fixed one.
+  if (r.autoFix?.ok && r.autoFix.fixes.length) {
+    const n = r.autoFix.fixes.length;
+    sheet.items.push({
+      title: `Fix ${n === 1 ? 'the small slip' : `the ${n} small slips`} that kept your code from compiling`,
+      detail: s.autoFixDeduction
+        ? `They were fixed so your code could be tested (-${s.autoFixDeduction}).`
+        : 'AP readers don\'t take points off for these, so they were fixed and your code was tested. Fix them in your own code.',
+      lines: r.autoFix.fixes.flatMap((f) => [`${f.where || `Line ${f.line}`} (${f.why}):`, `  yours: ${f.before.trim()}`, `  fixed: ${f.after.trim()}`]),
+      kind: 'autofix',
+    });
+  }
+
   // Compile errors come first: nothing else can be fixed until the program compiles.
   if (r.compile && !r.compile.ok) {
     const errs = r.compile.messages.split('\n').filter((l) => /error:/.test(l)).map((l) => l.trim());
@@ -270,8 +283,9 @@ function drawSheet(doc, sheet, lim, { firstPage, gradedOn }) {
     if (it.detail) para(it.detail, { pt: 9.5, c: MUTED, indent: 18 });
     if (it.hint) para(`Hint: ${it.hint}`, { pt: 9.5, style: 'bold', c: ACCENT, indent: 18 });
     if (it.lines && it.lines.length) {
-      it.lines.slice(0, lim.compileErrors).forEach((l) => para(l, { pt: 8.5, mono: true, indent: 18 }));
-      if (it.lines.length > lim.compileErrors) para(`...and ${it.lines.length - lim.compileErrors} more`, { pt: 8.5, c: MUTED, indent: 18 });
+      const max = it.kind === 'autofix' ? lim.compileErrors * 6 : lim.compileErrors;   // 3 lines per fix
+      it.lines.slice(0, max).forEach((l) => para(l, { pt: 8.5, mono: true, indent: 18 }));
+      if (it.lines.length > max) para(`...and ${it.lines.length - max} more lines`, { pt: 8.5, c: MUTED, indent: 18 });
     }
     if (it.context) {
       para(`Test: ${it.context}${it.typed ? `  |  The grader typed: ${it.typed}` : ''}`, { pt: 8.5, c: MUTED, indent: 18 });

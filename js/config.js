@@ -69,6 +69,14 @@ export const CONFIG = {
   capNoCompile: 2,           // "A program that does not compile cannot earn higher than a 2"
   capNoTestCases: 4,         // "A missing test cases document cannot earn higher than a 4"
 
+  // ---------- FRQ auto-fix (js/auto-fix.js) ----------
+  // Code that doesn't compile because of small slips (a missing ;, elif, = in a condition, a name's
+  // capitalization …) is fixed and the rubric is tested on the fixed code. The AP scoring guidelines
+  // don't take points off for these when the intent is clear, so the default costs nothing.
+  frqAutoFix: true,          // false: no auto-fix; non-compiling FRQs are hand graded as before
+  frqAutoFixPenalty: 0,      // points off per fix (e.g. 1)
+  frqAutoFixPenaltyMax: 2,   // never more than this in all, when frqAutoFixPenalty is used
+
   // ---------- Email students (setup: EMAIL-SETUP.md) ----------
   // Addresses come from the roster you load (a Canvas gradebook export).
   // If it has an Email column, that is used; otherwise <idColumn>@<domain>.

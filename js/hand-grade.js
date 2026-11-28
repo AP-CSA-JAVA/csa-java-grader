@@ -115,7 +115,7 @@ export function initHandGrade(ctx) {
     }).join('');
     els.pick.value = current;
     const left = list().filter((st) => needsHand(ctx.getResult(st.key), spec())).length;
-    els.count.textContent = left ? `${left} student${left === 1 ? '' : 's'} still need hand grading` : 'Every student has a ✓ or ✗ on every point';
+    els.count.textContent = left ? `${left} student${left === 1 ? ' still needs' : 's still need'} hand grading` : 'Every student has a ✓ or ✗ on every point';
   }
 
   function show(key) {
@@ -131,10 +131,24 @@ export function initHandGrade(ctx) {
     const lines = String(file?.text || '(no .java file)').replace(/\r\n/g, '\n').split('\n');
     const errLines = new Set();
     for (const m of String(r.compile?.messages || '').matchAll(/(?:^|\n)[^\n]*?\.java:(\d+):/g)) errLines.add(Number(m[1]));
-    els.code.innerHTML = lines.map((l, i) => `<div class="hl${errLines.has(i + 1) ? ' err' : ''}"><span class="ln">${i + 1}</span>${esc(l) || ' '}</div>`).join('');
-    els.compile.innerHTML = r.compile?.ok
-      ? `<span class="ok">Compiles</span>${r.newerJava?.compiled ? ' (as Java 17)' : ''}`
-      : `<details><summary><b>Does not compile</b> (${r.compile.errors} error${r.compile.errors === 1 ? '' : 's'}) — lines with errors are marked</summary><pre class="out">${esc(r.compile.messages)}</pre></details>`;
+    const af = r.autoFix;
+    const fixedLines = new Map((af?.fixes || []).map((f) => [f.line, f]));
+    els.code.innerHTML = lines.map((l, i) => {
+      const f = fixedLines.get(i + 1);
+      const cls = f ? (af.ok ? ' fixed' : ' err') : errLines.has(i + 1) ? ' err' : '';
+      return `<div class="hl${cls}"${f ? ` title="${esc(`${af.ok ? 'Auto-fixed' : 'Auto-fix tried'}: ${f.why}\nfixed: ${f.after.trim()}`)}"` : ''}><span class="ln">${i + 1}</span>${esc(l) || ' '}</div>`;
+    }).join('');
+    const fixList = (list) => `<table class="af-list">${list.map((f) => `<tr><td class="ln">${f.line}</td><td><div class="af-why">${f.where ? `${esc(f.where)} · ` : ''}${esc(f.why)}</div>`
+      + `<code class="af-old">${esc(f.before.trim())}</code><code class="af-new">${esc(f.after.trim())}</code></td></tr>`).join('')}</table>`;
+    if (af?.ok) {
+      els.compile.innerHTML = `<details open><summary><b class="ok">Compiles after auto-fix</b> — ${af.fixes.length} small slip${af.fixes.length === 1 ? '' : 's'} fixed (marked in the code); the automatic results below are from the fixed code</summary>${fixList(af.fixes)}</details>`;
+    } else if (r.compile?.ok) {
+      els.compile.innerHTML = `<span class="ok">Compiles</span>${r.newerJava?.compiled ? ' (as Java 17)' : ''}`;
+    } else {
+      els.compile.innerHTML = `<details><summary><b>Does not compile</b> (${r.compile.errors} error${r.compile.errors === 1 ? '' : 's'}) — lines with errors are marked`
+        + `${af?.fixes?.length ? `; auto-fix tried ${af.fixes.length} fix${af.fixes.length === 1 ? '' : 'es'}, but it still doesn't compile` : ''}</summary>`
+        + `${af?.fixes?.length ? fixList(af.fixes) : ''}<pre class="out">${esc(r.compile.messages)}</pre></details>`;
+    }
     renderRubric();
     fillPick();
     const i = sts.findIndex((s) => s.key === current);
@@ -157,7 +171,7 @@ export function initHandGrade(ctx) {
       const saved = reasons[p.id] || [];
       return `<div class="hp ${eff === true ? 'pass' : eff === false ? 'fail' : 'skip'}" data-id="${esc(p.id)}">
         <div class="hp-head"><span class="hp-id">${esc(p.id)}</span><span class="hp-crit">${esc(p.criterion)}</span></div>
-        <div class="hp-auto muted small">Auto: ${mark(a.pass)}${a.detail ? ` — ${esc(a.detail)}` : ''}</div>
+        <div class="hp-auto muted small">Auto${r.autoFix?.ok ? ' (after auto-fix)' : ''}: ${mark(a.pass)}${a.detail ? ` — ${esc(a.detail)}` : ''}</div>
         <div class="hp-btns">
           <button type="button" class="btn btn-small hp-yes${m?.pass === true ? ' on' : ''}" data-mark="yes" title="Earned (keyboard: Y)">✓ Earned</button>
           <button type="button" class="btn btn-small hp-no${m?.pass === false ? ' on' : ''}" data-mark="no" title="Not earned (keyboard: N)">✗ Not earned</button>
