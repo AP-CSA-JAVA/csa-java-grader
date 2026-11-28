@@ -3,8 +3,10 @@
  * Submissions Google Sheet (File → Download → Comma-separated values) instead of a Canvas zip.
  *
  * Same rules as frq-grader's grader/writer_to_zip.py, so a student's code is graded the same way:
- *   - each row is one student: Name, Period, and one column per part ("Part a", "Part b", "Part 1a" …),
+ *   - each row is one student: Name, Student ID, Period, and one column per part ("Part a", "Part b", "Part 1a" …),
  *     or a "Session" column holding the whole session JSON
+ *   - the Student ID matches the student to your Canvas gradebook for Canvas grades and Email students
+ *     (js/email.js canvasIdFor); Sheets from before the FRQ Writer asked for it fall back to the name
  *   - a row whose FRQ column names a different FRQ is skipped (one Sheet can hold several FRQs)
  *   - the student's code for each part replaces the body of that part's method (or class) in the
  *     starter file, and Name / Period go into the starter's header
@@ -124,20 +126,22 @@ export function writerStudents(csvText, writer) {
   let skipped = 0;
   for (const row of rows.slice(1)) {
     const cell = (i) => (i >= 0 ? (row[i] ?? '') : '');
-    let name, period, bodies, frq;
+    let name, period, bodies, frq, sid;
     const sess = cell(col('session')).trim();
     if (sess.startsWith('{')) {
       let o;
       try { o = JSON.parse(sess); } catch { problems.push(`a Session cell that is not valid JSON (${cell(col('name')) || 'no name'})`); continue; }
-      name = o.name || ''; period = o.period || ''; bodies = o.final || {}; frq = o.frq || '';
+      name = o.name || ''; period = o.period || ''; bodies = o.final || {}; frq = o.frq || ''; sid = o.sid || '';
     } else {
-      name = cell(col('name')); period = cell(col('period'));
+      name = cell(col('name')); period = cell(col('period')); sid = cell(col('student id'));
       bodies = Object.fromEntries(partCols.map(([pid, i]) => [pid, cell(i)]));
       frq = cell(col('frq'));
     }
     if (String(frq).trim() && String(frq).trim().toLowerCase() !== writer.id) { skipped++; continue; }
     name = String(name).trim() || 'Student';
-    const key = `writer:${slug(name)}`;
+    // the student ID they signed in with (FRQ Writer asks for it); older Sheets have names only
+    sid = String(sid || '').trim().replace(/\s+/g, '');
+    const key = sid ? `writer:id:${sid.toLowerCase()}` : `writer:${slug(name)}`;
     if (byKey.has(key)) duplicates.push(name);
     let text;
     try { text = buildSource(writer.starter, writer.parts, name, String(period).trim(), bodies); } catch (err) {
@@ -145,7 +149,7 @@ export function writerStudents(csvText, writer) {
     }
     const fileName = `${writer.cls}.java`;
     byKey.set(key, {
-      key, name, late: false, period: String(period).trim(), writer: true,
+      key, name, sid, late: false, period: String(period).trim(), writer: true,
       files: [{ name: fileName, cleanName: fileName, ext: 'java', size: text.length, text, fromCanvas: '' }],
     });
   }

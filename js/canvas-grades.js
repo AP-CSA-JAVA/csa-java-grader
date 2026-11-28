@@ -15,7 +15,7 @@
 // and it shows every change for you to approve before saving anything.
 // =====================================================================
 
-import { parseRoster } from './email.js';
+import { parseRoster, canvasIdFor } from './email.js';
 
 const ROSTER_KEY = 'grader:roster';     // shared with Email students
 const NEW_ASSIGNMENT = '__new__';
@@ -132,11 +132,12 @@ export function initCanvasGrades(app) {
     const max = graderMax();
     const scale = els.scale.checked && a?.points ? a.points / max : 1;
     return app.getStudents().map((st) => {
-      const entry = r?.rows[st.key];
+      const id = canvasIdFor(st, r);
+      const entry = id ? r.rows[id] : null;
       const raw = finalScore(st);
       let problem = '';
       if (!r) problem = 'Load the gradebook';
-      else if (!entry) problem = 'Not in the gradebook';
+      else if (!entry) problem = st.writer ? (st.sid ? `Student ID ${st.sid} not in the gradebook` : 'No student ID, and the name matches no one in the gradebook') : 'Not in the gradebook';
       else if (raw == null) problem = app.getResult(st.key) ? 'Marked CHECK — not graded' : 'Not graded yet';
       const score = raw == null ? null : round2(raw * scale);
       return { st, entry, raw, score, problem };

@@ -77,6 +77,11 @@ student submitted twice, the last one is used. One CSV can hold two questions (U
 Q1, then pick Q2 from the list and the same CSV is used again. Which part fills which method comes from `writer_to_zip.py` in the
 frq-grader zip, so after you add an FRQ there, load the zip again.
 
+**Canvas grades and Email students** match FRQ Writer students to your gradebook export by the **Student ID** they signed in
+with (the gradebook's SIS User ID / SIS Login ID, or the part of their email before the @). A student ID that isn't in the
+gradebook shows as a problem to fix instead of being guessed. Rows from before the FRQ Writer asked for an ID are matched by
+name when exactly one student fits.
+
 ### Hand grading
 
 Most in-class code doesn't compile, so the automatic checks can't score it. **Hand grade** (next to Grade all, or in a student's
