@@ -299,3 +299,7 @@ details.run summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); 
 .frq-field { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .field select option.placeholder { color: var(--muted); }
 .drop-alt > span { display: block; }
+
+/* ---------- fixing an FRQ Writer match by hand ---------- */
+.fix-pick { margin-top: 4px; max-width: 220px; font-size: 0.8rem; padding: 2px 4px; }
+.btn-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }

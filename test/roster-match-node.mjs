@@ -35,6 +35,15 @@ for (const st of students) {
   if (!ok) fail++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${st.name} (ID ${st.sid || '-'}) -> ${got}`);
 }
+// fixing a mistyped ID by hand: remembered for that ID
+const { setRosterFix, isRosterFix } = await import('../js/email.js');
+const ava = students.find((x) => x.name === 'Ava Nguyen');
+setRosterFix(ava, '444');
+const fixed = canvasIdFor(ava, roster) === '444' && isRosterFix(ava, roster);
+console.log(`${fixed ? 'ok  ' : 'FAIL'} Ava Nguyen picked by hand -> 444`); if (!fixed) fail++;
+setRosterFix(ava, '');
+const undone = canvasIdFor(ava, roster) === null;
+console.log(`${undone ? 'ok  ' : 'FAIL'} undo -> null`); if (!undone) fail++;
 // Canvas zip students still match by their Canvas ID key
 const zipOk = canvasIdFor({ key: '444', name: 'Nguyenava' }, roster) === '444';
 console.log(`${zipOk ? 'ok  ' : 'FAIL'} Canvas zip key 444`); if (!zipOk) fail++;

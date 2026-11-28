@@ -20,6 +20,7 @@
 import { CONFIG } from './config.js';
 
 const ROSTER_KEY = 'grader:roster';
+const FIX_KEY = 'grader:rosterFix';            // FRQ Writer student ID (or name) -> Canvas ID you picked
 const URL_KEY = 'grader:mailerUrl';
 const KEY_KEY = 'grader:mailerKey';          // sessionStorage only
 const SENT_PREFIX = 'grader:sent:';
@@ -76,6 +77,7 @@ export function initEmail(app) {
   els.close.addEventListener('click', () => { if (!sending) dlg.close(); });
   dlg.addEventListener('cancel', (e) => { if (sending) e.preventDefault(); });
   els.test.addEventListener('change', updateCount);
+  wireRosterPicker(els.body, () => app.getStudents(), () => renderRows());
   els.all.addEventListener('change', () => {
     for (const cb of els.body.querySelectorAll('input[type=checkbox]:not(:disabled)')) cb.checked = els.all.checked;
     updateCount();
@@ -184,7 +186,8 @@ export function initEmail(app) {
       const checked = can && !d.warn && !d.sentAt && d.kind !== 'missing';
       const showRosterName = d.entry?.name && d.kind !== 'missing';
       tr.innerHTML = `<td><input type="checkbox" ${can ? '' : 'disabled'} ${checked ? 'checked' : ''} aria-label="Send to ${esc(d.st.name)}"></td>`
-        + `<td class="em-name">${esc(d.st.name)}${showRosterName ? `<div class="muted small">${esc(d.entry.name)}</div>` : ''}</td>`
+        + `<td class="em-name">${esc(d.st.name)}${showRosterName ? `<div class="muted small">${esc(d.entry.name)}</div>` : ''}`
+        + `${d.kind !== 'missing' ? rosterPickerHtml(d.st, localGetJSON(ROSTER_KEY), esc) : ''}</td>`
         + `<td class="em-addr">${esc(d.entry?.email || '—')}</td>`
         + `<td>${esc(d.score || '—')}</td>`
         + `<td class="em-status">${statusHtml(d)}</td>`;
@@ -449,6 +452,8 @@ export function canvasIdFor(st, roster) {
   if (!roster?.rows || !st) return null;
   if (roster.rows[st.key]) return st.key;
   if (!st.writer) return null;
+  const picked = rosterFixes()[fixKey(st)];          // you picked this student by hand (rosterPickerHtml)
+  if (picked && roster.rows[picked]) return picked;
   const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const sid = norm(st.sid);
   if (sid) {
@@ -460,6 +465,63 @@ export function canvasIdFor(st, roster) {
   }
   const fits = Object.entries(roster.rows).filter(([, e]) => e.keys?.length && sameExact(st.name, e.keys));
   return fits.length === 1 ? fits[0][0] : null;
+}
+
+// ---------------------------------------------------------------------
+// Fixing a match by hand: an FRQ Writer student whose ID isn't in the gradebook (a typo) gets a
+// dropdown of the roster in Canvas grades and Email students. The pick is remembered for that
+// student ID (or name, when there's no ID), so it's fixed once for every FRQ.
+// ---------------------------------------------------------------------
+
+function fixKey(st) {
+  const sid = String(st.sid || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return sid ? `sid:${sid}` : `name:${letters(st.name)}`;
+}
+function rosterFixes() { try { return JSON.parse(localStorage.getItem(FIX_KEY)) || {}; } catch { return {}; } }
+
+/** Remembers (or with id = '' forgets) which roster student this FRQ Writer student is. */
+export function setRosterFix(st, id) {
+  const all = rosterFixes();
+  if (id) all[fixKey(st)] = id; else delete all[fixKey(st)];
+  try { localStorage.setItem(FIX_KEY, JSON.stringify(all)); } catch { /* storage full */ }
+}
+
+/** True when this student's match came from your pick. */
+export function isRosterFix(st, roster) {
+  const id = rosterFixes()[fixKey(st)];
+  return !!(st?.writer && id && roster?.rows?.[id] && !roster.rows[st.key]);
+}
+
+/**
+ * The cell content for a match you can fix: a dropdown of the roster for an unmatched FRQ Writer student,
+ * or "picked by you · undo" for one you matched. '' for everyone else. Wire it with wireRosterPicker.
+ */
+export function rosterPickerHtml(st, roster, esc) {
+  if (!st?.writer || !roster?.rows) return '';
+  if (isRosterFix(st, roster)) return `<div class="muted small">Matched by you · <button type="button" class="btn-link" data-unfix="${esc(st.key)}">undo</button></div>`;
+  if (canvasIdFor(st, roster)) return '';
+  const opts = Object.entries(roster.rows).map(([id, e]) => [id, e.canvas?.student || e.name || id])
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  return `<select class="select fix-pick" data-fix="${esc(st.key)}" aria-label="Pick who ${esc(st.name)} is">`
+    + `<option value="">Pick the student…</option>${opts}</select>`;
+}
+
+/** One listener for a table that shows rosterPickerHtml cells. onChange re-renders. */
+export function wireRosterPicker(tbody, getStudents, onChange) {
+  const find = (key) => getStudents().find((s) => s.key === key);
+  tbody.addEventListener('change', (e) => {
+    const sel = e.target.closest('select[data-fix]');
+    if (!sel || !sel.value) return;
+    const st = find(sel.dataset.fix);
+    if (st) { setRosterFix(st, sel.value); onChange(); }
+  });
+  tbody.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-unfix]');
+    if (!b) return;
+    const st = find(b.dataset.unfix);
+    if (st) { setRosterFix(st, ''); onChange(); }
+  });
 }
 
 /** Whole-name match (first last or last first), for students with no student ID. */

@@ -80,7 +80,8 @@ frq-grader zip, so after you add an FRQ there, load the zip again.
 **Canvas grades and Email students** match FRQ Writer students to your gradebook export by the **Student ID** they signed in
 with (the gradebook's SIS User ID / SIS Login ID, or the part of their email before the @). A student ID that isn't in the
 gradebook shows as a problem to fix instead of being guessed. Rows from before the FRQ Writer asked for an ID are matched by
-name when exactly one student fits.
+name when exactly one student fits. To fix one, pick the right student from the dropdown on that row (in Canvas grades or Email
+students); the grader remembers the pick for that student ID on every FRQ, and **undo** takes it back.
 
 ### Hand grading
 

@@ -15,7 +15,7 @@
 // and it shows every change for you to approve before saving anything.
 // =====================================================================
 
-import { parseRoster, canvasIdFor } from './email.js';
+import { parseRoster, canvasIdFor, rosterPickerHtml, wireRosterPicker, sameName } from './email.js';
 
 const ROSTER_KEY = 'grader:roster';     // shared with Email students
 const NEW_ASSIGNMENT = '__new__';
@@ -44,6 +44,8 @@ export function initCanvasGrades(app) {
     dlg.showModal();
   });
   els.close.addEventListener('click', () => dlg.close());
+  // FRQ Writer students whose ID isn't in the gradebook: pick who they are (remembered; js/email.js)
+  wireRosterPicker(els.body, () => app.getStudents(), () => render());
 
   els.rosterBtn.addEventListener('click', () => els.rosterInput.click());
   els.rosterInput.addEventListener('change', async () => {
@@ -140,7 +142,7 @@ export function initCanvasGrades(app) {
       else if (!entry) problem = st.writer ? (st.sid ? `Student ID ${st.sid} not in the gradebook` : 'No student ID, and the name matches no one in the gradebook') : 'Not in the gradebook';
       else if (raw == null) problem = app.getResult(st.key) ? 'Marked CHECK — not graded' : 'Not graded yet';
       const score = raw == null ? null : round2(raw * scale);
-      return { st, entry, raw, score, problem };
+      return { st, id, entry, raw, score, problem };
     });
   }
 
@@ -158,7 +160,9 @@ export function initCanvasGrades(app) {
 
     const list = rows();
     els.body.innerHTML = list.map((d) => `<tr${d.problem ? ' class="cg-skip"' : ''}>`
-      + `<td class="em-name">${esc(d.entry?.canvas?.student || d.st.name)}</td>`
+      + `<td class="em-name">${esc(d.entry?.canvas?.student || d.st.name)}`
+      + `${d.st.writer && d.entry && !sameName(d.st.name, d.entry.keys) ? `<div class="muted small">typed: ${esc(d.st.name)}${d.st.sid ? ` · ID ${esc(d.st.sid)}` : ''}</div>` : ''}`
+      + `${rosterPickerHtml(d.st, roster(), esc)}</td>`
       + `<td>${esc(d.entry?.canvas?.section || '')}</td>`
       + `<td>${d.raw == null ? '' : esc(String(d.raw))}</td>`
       + `<td>${d.problem ? '' : `<b>${esc(String(d.score))}</b>`}</td>`
@@ -180,7 +184,7 @@ export function initCanvasGrades(app) {
       .sort((x, y) => x.entry.canvas.student.localeCompare(y.entry.canvas.student));
     for (const d of list) {
       const c = d.entry.canvas;
-      out.push([c.student, d.st.key, c.sisUser, c.sisLogin, c.section, d.score]);
+      out.push([c.student, d.id, c.sisUser, c.sisLogin, c.section, d.score]);   // the Canvas ID (FRQ Writer keys aren't one)
     }
     const csv = out.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
