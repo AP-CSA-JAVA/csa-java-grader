@@ -29,6 +29,10 @@
       <div class="field">
         <label for="specSelect">Assignment</label>
         <select id="specSelect"></select>
+        <div id="frqField" class="frq-field" hidden>
+          <label for="frqSelect">FRQ</label>
+          <select id="frqSelect"></select>
+        </div>
         <div class="spec-source">
           <button id="loadSpecsBtn" class="btn btn-small" type="button" title="Choose the zip of your private assignments repository (GitHub: Code → Download ZIP)">Load assignments</button>
           <span id="specSourceText" class="muted small"></span>
@@ -37,15 +41,15 @@
         </div>
       </div>
 
-      <div id="dropZone" class="drop" tabindex="0" role="button" aria-label="Choose a Canvas submissions zip or FRQ Writer CSV">
+      <div id="dropZone" class="drop" tabindex="0" role="button" aria-label="Choose the submissions file">
         <input id="fileInput" type="file" accept=".zip,.csv" hidden>
         <div class="drop-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
         </div>
         <div>
-          <strong>Drop the Canvas submissions .zip here</strong>
-          <span class="muted">or click to choose it · Canvas → Assignment → Download Submissions</span>
-          <span class="muted small drop-alt">FRQ Writer? Drop the Submissions Sheet's .csv instead (File → Download → Comma-separated values)</span>
+          <strong id="dropTitle">Drop the Canvas submissions .zip here</strong>
+          <span id="dropHint" class="muted">or click to choose it · Canvas → Assignment → Download Submissions</span>
+          <span id="dropAlt" class="muted small drop-alt" hidden><span>FRQ Writer .csv: Submissions Sheet → File → Download → Comma-separated values</span><span>Canvas .zip: Assignment → Download Submissions</span></span>
         </div>
       </div>
 

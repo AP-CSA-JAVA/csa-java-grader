@@ -294,3 +294,8 @@ details.run summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); 
 .hp-chip .hp-x { padding: 2px 6px; color: var(--muted); }
 .hand-foot { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 @media (max-width: 900px) { .hand-body { grid-template-columns: 1fr; } .hand-left { max-height: 45vh; } }
+
+/* ---------- separate FRQ dropdown ---------- */
+.frq-field { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.field select option.placeholder { color: var(--muted); }
+.drop-alt > span { display: block; }

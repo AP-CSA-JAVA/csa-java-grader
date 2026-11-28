@@ -51,7 +51,8 @@ function readFrqs() {
 export function specList() {
   const store = readStore();
   const priv = (store?.specs || []).map((s) => ({ key: `private:${s.file}`, label: s.label, builtIn: false, file: s.file }));
-  const frqs = (readFrqs()?.frqs || []).map((f) => ({ key: `frq:${f.id}`, label: frqLabel(f.cfg, f.folder), builtIn: false, file: `frq:${f.id}`, frq: true }));
+  const frqs = (readFrqs()?.frqs || []).map((f) => ({ key: `frq:${f.id}`, label: frqLabel(f.cfg, f.folder), builtIn: false, file: `frq:${f.id}`, frq: true,
+    group: frqGroup(f.folder) }));
   return [...priv, ...frqs, ...builtInList()];
 }
 
@@ -237,4 +238,11 @@ function findFrqs(frqTexts) {
     out.push({ id, folder, cfg, graderFiles, supportFiles, writer });
   }
   return out;
+}
+
+/** Heading for an FRQ in the FRQ dropdown: "Unit 2", "AP Set 1"; FRQs outside a set folder go under "Practice". */
+export function frqGroup(folder) {
+  const m = /^(apset|unit)(\d+)$/i.exec(folder || '');
+  if (!m) return { name: 'Practice', order: 3000 };
+  return /^ap/i.test(m[1]) ? { name: `AP Set ${m[2]}`, order: 2000 + Number(m[2]) } : { name: `Unit ${m[2]}`, order: 1000 + Number(m[2]) };
 }
