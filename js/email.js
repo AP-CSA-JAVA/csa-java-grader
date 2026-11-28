@@ -136,12 +136,15 @@ export function initEmail(app) {
     const students = app.getStudents();
     const rows = students.map((st) => {
       const r = app.getResult(st.key);
-      const entry = roster?.rows[st.key];
+      const canvasId = canvasIdFor(st, roster);
+      const entry = canvasId ? roster.rows[canvasId] : null;
       const kind = r && r.submission && !r.submission.hasJava ? 'nofile' : 'graded';
-      const d = { st, r, entry, kind, sentAt: logs[kind][st.key]?.at || null, problem: '', warn: '' };
+      const d = { st, r, entry, canvasId, kind, sentAt: logs[kind][st.key]?.at || null, problem: '', warn: '' };
       if (!r) d.problem = 'Not graded';
       else if (!r.scores) d.problem = 'Marked CHECK';
-      else d.problem = addressProblem(entry);
+      else d.problem = !entry && roster && st.writer
+        ? (st.sid ? `Student ID ${st.sid} not on roster` : 'No student ID, and the name matches no one on the roster')
+        : addressProblem(entry);
       if (!d.problem && !sameName(st.name, entry.keys)) d.warn = 'Roster name differs';
       if (r?.scores && kind === 'graded') {
         const s = r.scores;
@@ -153,14 +156,15 @@ export function initEmail(app) {
 
     // On the roster, nothing in the zip. Only for a real Canvas zip (numeric Canvas IDs),
     // so a folder of loose files doesn't list the whole class as missing.
-    const fromCanvas = students.some((st) => /^\d+$/.test(st.key));
+    // FRQ Writer submissions count too: their students are matched by student ID (canvasIdFor).
+    const fromCanvas = students.some((st) => /^\d+$/.test(st.key) || st.writer);
     if (roster && fromCanvas) {
-      const turnedIn = new Set(students.map((st) => st.key));
+      const turnedIn = new Set(rows.map((d) => d.canvasId).filter(Boolean));
       const absent = Object.entries(roster.rows).filter(([id]) => !turnedIn.has(id))
         .sort((x, y) => (x[1].name || '').localeCompare(y[1].name || ''));
       for (const [id, entry] of absent) {
         rows.push({
-          st: { key: id, name: entry.name || id, files: [] }, r: null, entry, kind: 'missing',
+          st: { key: id, name: entry.name || id, files: [] }, r: null, entry, canvasId: id, kind: 'missing',
           sentAt: logs.missing[id]?.at || null, problem: addressProblem(entry), warn: '',
         });
       }
@@ -248,7 +252,7 @@ export function initEmail(app) {
       const d = data.get(id);
       if (!d || d.problem) continue;
       const key = d.st.key;
-      const entry = roster.rows[key];
+      const entry = roster.rows[d.canvasId];
       setStatus(id, '<span class="spinner"></span>Sending…');
       try {
         const msg = buildMessage(d, entry, spec, test);
@@ -297,7 +301,7 @@ export function initEmail(app) {
       test,
       course: E.course,
       assignment: app.specSlug(spec) + KIND_SUFFIX[kind],
-      canvasId: d.st.key,
+      canvasId: d.canvasId || d.st.key,
       student: vars.name,
       to: entry.email,
     };
@@ -420,11 +424,50 @@ function nameKeys(n) {
   return keys;
 }
 
-/** True when the Canvas zip name ("Smithjordan") fits the roster name. No roster name: nothing to check. */
+/**
+ * True when the submission's name fits the roster name. No roster name: nothing to check.
+ * Canvas zips give "Smithjordan" (last + first); FRQ Writer gives what the student typed,
+ * usually "Jordan Smith", so the last word moved to the front is tried too.
+ */
 export function sameName(zipName, keys = []) {
-  const z = letters(zipName);
-  if (!z || !keys.length) return true;
-  return keys.some((k) => k && (k === z || k.startsWith(z) || z.startsWith(k)));
+  const words = String(zipName || '').trim().split(/\s+/).filter(Boolean);
+  const tries = [letters(zipName)];
+  if (words.length > 1) tries.push(letters(words.slice(-1).concat(words.slice(0, -1)).join('')));
+  if (!tries[0] || !keys.length) return true;
+  return tries.some((z) => keys.some((k) => k && (k === z || k.startsWith(z) || z.startsWith(k))));
+}
+
+/**
+ * The roster's Canvas ID for a student, or null.
+ *  - Canvas zips: the Canvas ID is the student's key.
+ *  - FRQ Writer CSVs (st.writer): the student ID they signed in with, matched against the roster's
+ *    SIS User ID, SIS Login ID, or the part of their email before the @ (in Long Beach these are the student ID).
+ *    Without a student ID (older submissions), a name that fits exactly one roster student.
+ *    A student ID that isn't in the roster matches no one (shown as a problem to fix).
+ */
+export function canvasIdFor(st, roster) {
+  if (!roster?.rows || !st) return null;
+  if (roster.rows[st.key]) return st.key;
+  if (!st.writer) return null;
+  const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const sid = norm(st.sid);
+  if (sid) {
+    const hit = Object.entries(roster.rows).find(([, e]) => [e.canvas?.sisUser, e.canvas?.sisLogin, String(e.email || '').split('@')[0]]
+      .some((v) => norm(v) === sid));
+    // a student ID that isn't in the gradebook is shown as a problem rather than guessed from the name,
+    // so a mistyped ID gets noticed
+    return hit ? hit[0] : null;
+  }
+  const fits = Object.entries(roster.rows).filter(([, e]) => e.keys?.length && sameExact(st.name, e.keys));
+  return fits.length === 1 ? fits[0][0] : null;
+}
+
+/** Whole-name match (first last or last first), for students with no student ID. */
+function sameExact(name, keys) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return false;
+  const tries = [letters(name), letters(words.slice(-1).concat(words.slice(0, -1)).join(''))];
+  return tries.some((z) => keys.includes(z));
 }
 function letters(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z]/g, ''); }
 
