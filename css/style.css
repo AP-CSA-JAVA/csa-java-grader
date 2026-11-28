@@ -303,3 +303,16 @@ details.run summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); 
 /* ---------- fixing an FRQ Writer match by hand ---------- */
 .fix-pick { margin-top: 4px; max-width: 220px; font-size: 0.8rem; padding: 2px 4px; }
 .btn-link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+
+/* ---------- FRQ auto-fix (js/auto-fix.js) ---------- */
+.hand-code .hl.fixed { background: var(--s4-bg); }
+.af-list { border-collapse: collapse; margin: 6px 0 2px; font-size: 0.8rem; width: 100%; }
+.af-list td { padding: 3px 6px; vertical-align: top; border-top: 1px solid var(--line); }
+.af-list td.ln { color: var(--muted); text-align: right; width: 2.5em; font-family: var(--mono); }
+.af-why { color: var(--muted); }
+.af-list code { display: block; font-family: var(--mono); white-space: pre-wrap; padding: 1px 6px; border-radius: 4px; margin-top: 2px; }
+.af-old { background: var(--s2-bg); }
+.af-old::before { content: "yours  "; color: var(--muted); }
+.af-new { background: var(--s5-bg); }
+.af-new::before { content: "fixed  "; color: var(--muted); }
+.hand-compile { max-height: 42vh; overflow: auto; }

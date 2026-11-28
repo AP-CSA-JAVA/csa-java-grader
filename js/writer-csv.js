@@ -104,6 +104,18 @@ export function buildSource(starter, parts, name, period, bodies) {
   return src;
 }
 
+/**
+ * Where each part's code sits in the built file: [{ id, first, last }] as 1-based line numbers,
+ * so feedback can say "Part a, line 2" (the student typed the parts, never saw the whole file).
+ */
+export function partLines(src, parts) {
+  const lineAt = (i) => src.slice(0, i).split('\n').length;
+  return Object.entries(parts).map(([id, header]) => {
+    const [s, e] = bodySpan(src, header);
+    return { id, first: lineAt(s) + 1, last: lineAt(e) - 1 };
+  });
+}
+
 const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
 
 /**
@@ -149,7 +161,7 @@ export function writerStudents(csvText, writer) {
     }
     const fileName = `${writer.cls}.java`;
     byKey.set(key, {
-      key, name, sid, late: false, period: String(period).trim(), writer: true,
+      key, name, sid, late: false, period: String(period).trim(), writer: true, parts: partLines(text, writer.parts),
       files: [{ name: fileName, cleanName: fileName, ext: 'java', size: text.length, text, fromCanvas: '' }],
     });
   }

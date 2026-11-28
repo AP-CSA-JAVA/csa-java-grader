@@ -13,6 +13,7 @@ import { checkConventions } from './conventions.js';
 import { detectNewerJava, newerJavaSummary, forClass } from './newer-java.js';
 import { STUCK } from './report-pdf.js';
 import { frqHeaderInfo } from './frq.js';
+import { autoFix } from './auto-fix.js';
 
 /**
  * @param student  from canvas-zip.js
@@ -169,6 +170,29 @@ export async function gradeStudent(student, spec, java, onStep = () => {}) {
       // Still doesn't compile; tell the student about the newer features anyway.
       result.newerJava = { compiled: false, version: null, features, java8Errors: result.compile.errors, java8Messages: [] };
       notes.push(`Also uses Java newer than 8: ${newerJavaSummary(features)}.`);
+    }
+  }
+  // FRQs: fix the small slips AP readers don't take points off for, and test the fixed code (js/auto-fix.js).
+  // The student's own code is kept for style notes; only the compiled classes come from the fixed code.
+  if (spec.frq && CONFIG.frqAutoFix !== false && !result.compile.ok && !result.compile.graderError) {
+    onStep('Auto-fixing');
+    const mine = studentSources.find((x) => x.cls === spec.mainClass) || studentSources[0];
+    const others = sources.filter((x) => x !== mine).map((x) => ({ fileName: x.fileName, text: x.text }));
+    const af = await autoFix(java, { fileName: mine.fileName, text: mine.text }, others, javaLevel);
+    // FRQ Writer: say "Part a, line 2" rather than a line of the whole file the student never saw
+    for (const f of af.fixes) {
+      const p = (student.parts || []).find((x) => f.line >= x.first && f.line <= x.last);
+      f.where = p ? `Part ${p.id}, line ${f.line - p.first + 1}` : `Line ${f.line}`;
+    }
+    result.autoFix = { ok: false, fixes: af.fixes, file: mine.fileName, originalErrors: result.compile.errors, originalMessages: result.compile.messages };
+    if (af.ok) {
+      const fixed = compileSources.map((x) => (x.fileName === mine.fileName ? { fileName: x.fileName, text: guardLoops(neutralizeExit(af.text)) } : x));
+      const again = await java.compileStudent(fixed, javaLevel);
+      if (again.ok) {
+        result.autoFix.ok = true;
+        result.compile = again;
+        notes.push(`AUTO-FIXED: ${af.fixes.length} small slip${af.fixes.length === 1 ? '' : 's'} (${[...new Set(af.fixes.map((f) => f.why))].join('; ')}). The rubric was tested on the fixed code; check the fixes in Hand grade.`);
+      }
     }
   }
   if (result.compile.graderError) {
@@ -336,7 +360,10 @@ function scorePoints(r, spec) {
   const types = r.style.length;
   // FRQs: the header costs a point, as on the FRQ rubric. `points` is the score after it.
   const headerDeduction = spec.headerPenalty && r.header?.deduction ? spec.headerPenalty : 0;
-  const net = Math.max(0, points - headerDeduction);
+  // auto-fixed slips cost nothing unless CONFIG.frqAutoFixPenalty says so
+  const autoFixDeduction = r.autoFix?.ok && CONFIG.frqAutoFixPenalty
+    ? Math.min(r.autoFix.fixes.length * CONFIG.frqAutoFixPenalty, CONFIG.frqAutoFixPenaltyMax ?? Infinity) : 0;
+  const net = Math.max(0, points - headerDeduction - autoFixDeduction);
   return {
     mode: 'points',
     points: net, maxPoints, review,
@@ -346,6 +373,7 @@ function scorePoints(r, spec) {
     style: CONFIG.styleBands.find((b) => types <= b.max).score,
     submission: r.submission.hasJava ? 5 : 1,
     headerDeduction,
+    autoFixDeduction,
     checksPassed: counted.filter((c) => c.pass === true).length,
     checksTotal: counted.length,
   };
@@ -369,6 +397,13 @@ export function feedbackText(r, spec, finalScore) {
   if (s.mode === 'points') {
     lines[0] = `${spec.id} ${spec.title} — ${finalScore ?? s.points}/${s.maxPoints}`;
     if (!r.compile.ok) lines.push(`Did not compile (${r.compile.errors} error${r.compile.errors === 1 ? '' : 's'}).`, '');
+    if (r.autoFix?.ok) {
+      const n = r.autoFix.fixes.length;
+      lines.push(`Your code didn't compile because of ${n === 1 ? 'a small slip' : `${n} small slips`}. `
+        + `${s.autoFixDeduction ? `They cost ${s.autoFixDeduction} point${s.autoFixDeduction === 1 ? '' : 's'}, and were` : 'AP readers don\'t take points off for these, so they were'} fixed and your code was tested. Fix them in your own code:`);
+      for (const f of r.autoFix.fixes) lines.push(`  ${f.where || `Line ${f.line}`} (${f.why}):`, `    yours:  ${f.before.trim()}`, `    fixed:  ${f.after.trim()}`);
+      lines.push('');
+    }
     if (r.newerJava?.compiled) lines.push(`Uses Java newer than Java 8 (graded as Java 17, no points off): ${newerJavaSummary(r.newerJava.features)}.`, '');
     for (const c of [...r.requirements, ...r.runs.flatMap((x) => x.checks)]) {
       if ((c.points ?? 1) === 0) continue;
@@ -377,6 +412,7 @@ export function feedbackText(r, spec, finalScore) {
       if (c.pass === false && c.hint) lines.push(`    Hint: ${c.hint}`);
     }
     if (s.headerDeduction) lines.push(`✗ Program header — missing or incomplete (−${s.headerDeduction})`);
+    if (s.autoFixDeduction) lines.push(`✗ Small slips that had to be fixed (−${s.autoFixDeduction})`);
     if (s.review) lines.push('', `? = checked by your teacher (${s.review} item${s.review === 1 ? '' : 's'})`);
     if (!r.compile.ok || [...r.requirements, ...r.runs.flatMap((x) => x.checks)].some((c) => c.pass === false && (c.points ?? 1) > 0)) lines.push('', STUCK);
     if (r.style.length) {

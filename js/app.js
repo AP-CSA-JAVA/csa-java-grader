@@ -460,7 +460,7 @@ function renderRow(st, opts = {}) {
     const pct = s.maxPoints ? s.points / s.maxPoints : 0;
     const band = pct >= 0.9 ? 5 : pct >= 0.8 ? 4 : pct >= 0.7 ? 3 : 2;
     row.innerHTML = nameCell
-      + `<td colspan="4" class="status-cell">${r.compile?.ok ? 'Compiles' : '<b>Does not compile</b>'} · ${s.points} of ${s.maxPoints} points`
+      + `<td colspan="4" class="status-cell">${r.autoFix?.ok ? `Compiles after auto-fix (${r.autoFix.fixes.length})` : r.compile?.ok ? 'Compiles' : '<b>Does not compile</b>'} · ${s.points} of ${s.maxPoints} points`
       + `${s.review ? ` · <b>${s.review}</b> to check by hand` : ''}`
       + `${r.hand && Object.keys(r.hand).length ? ` · ${Object.keys(r.hand).length} scored by you` : ''}</td>`
       + `<td><span class="score sc-${band} score-big">${s.points}/${s.maxPoints}</span></td>`
@@ -600,7 +600,9 @@ function detailsHtml(r) {
 
   if (r.scores.mode === 'points') {
     const items = [...r.requirements, ...r.runs.flatMap((x) => x.checks)];
-    const compileBox = r.compile.ok ? '' : `<pre class="out">${escapeHtml(r.compile.messages)}</pre>`;
+    const compileBox = (r.autoFix?.fixes?.length
+      ? `<div class="newer-note"><b>${r.autoFix.ok ? 'Auto-fixed' : 'Auto-fix tried, still does not compile'}:</b><ul>${r.autoFix.fixes.map((f) => `<li>Line ${f.line} (${escapeHtml(f.why)}): <code>${escapeHtml(f.before.trim())}</code> → <code>${escapeHtml(f.after.trim())}</code></li>`).join('')}</ul></div>` : '')
+      + (r.compile.ok ? '' : `<pre class="out">${escapeHtml(r.compile.messages)}</pre>`);
     const runs = r.runs.filter((run) => !run.hand).map((run) => `<details class="run"><summary>Show the test run (${escapeHtml(run.label)})</summary>`
       + `<pre class="out"><b>Typed:</b>\n${escapeHtml(truncate(run.stdin, 400))}</pre>`
       + `<pre class="out"><b>Program printed:</b>\n${escapeHtml(truncate(run.output.stdout, 4000)) || '(nothing)'}${run.output.exception ? `\n\n${escapeHtml(run.output.exception)}` : ''}</pre></details>`).join('');

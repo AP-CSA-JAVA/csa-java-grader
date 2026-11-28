@@ -50,7 +50,7 @@ Adding an assignment and testing changes are explained in the private repository
 
 ## FRQs
 
-FRQs are graded **one rubric point at a time**, like an AP reader would (same scores as the desktop FRQ grader):
+FRQs are graded **one rubric point at a time**, like an AP reader would (same scores as the desktop FRQ grader, except that small slips are auto-fixed; see below):
 
 1. On GitHub, open the private **frq-grader** repository → **Code → Download ZIP**.
 2. Click **Load assignments** and choose that zip. Your FRQs appear in their own **FRQ** list under the Assignment list, grouped by set (Unit 2 … Unit 5, AP Set 1 …), for example *FRQ 5.D: CultureSample … assessed*. Picking an FRQ clears the Assignment list and the other way round.
@@ -82,6 +82,34 @@ with (the gradebook's SIS User ID / SIS Login ID, or the part of their email bef
 gradebook shows as a problem to fix instead of being guessed. Rows from before the FRQ Writer asked for an ID are matched by
 name when exactly one student fits. To fix one, pick the right student from the dropdown on that row (in Canvas grades or Email
 students); the grader remembers the pick for that student ID on every FRQ, and **undo** takes it back.
+
+### Auto-fix (code that doesn't compile because of small slips)
+
+When an FRQ doesn't compile, the grader fixes the small slips the AP scoring guidelines don't take points off for (when the
+intent is clear), compiles again, and tests every rubric point on the fixed code:
+
+| Slip | Fixed to |
+|---|---|
+| a missing `;`, `)` or `]` | added where the compiler points |
+| `elif` / `elseif` | `else if` |
+| `=` in an `if` / `while` condition that isn't boolean | `==` |
+| `string`, `system.out`, `Math.Max` … | `String`, `System.out`, `Math.max` … |
+| a method or variable name with the wrong capitalization | the one declared name that differs only in capitalization |
+| `.length()` on an array, `.length` on a String, `.length()` on an ArrayList | `.length`, `.length()`, `.size()` |
+| a missing `}` where the indentation shows where the block ends | added at the end of the block's last line |
+
+A slip with more than one possible fix is left alone, so the code stays **Does not compile** and you hand grade it as before.
+Fixes never add or move a line.
+
+- The results table says **Compiles after auto-fix (n)**. In **Hand grade**, the fixed lines are marked in the code and listed at
+  the top with the student's line and the fixed line; each point's automatic result says **after auto-fix**, and you can still
+  change any of them.
+- The student's feedback and correction sheet list each fix (for FRQ Writer submissions, as *Part a, line 2*), so they can make
+  the change in their own code.
+- Scores: these slips cost nothing, as on the AP exam. To take points off, set `frqAutoFixPenalty` (points per fix) and
+  `frqAutoFixPenaltyMax` in `js/config.js`; `frqAutoFix: false` turns auto-fix off.
+- Because of auto-fix, a student whose only problem is a slip now scores here what the desktop `grade_frq.py` would mark
+  **HAND GRADE**.
 
 ### Hand grading
 
