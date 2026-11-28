@@ -18,7 +18,8 @@ import { initHandGrade, applyMarks } from './hand-grade.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  javaStatus: $('javaStatus'), specSelect: $('specSelect'), dropZone: $('dropZone'), fileInput: $('fileInput'),
+  javaStatus: $('javaStatus'), specSelect: $('specSelect'), frqSelect: $('frqSelect'), frqField: $('frqField'),
+  dropTitle: $('dropTitle'), dropHint: $('dropHint'), dropAlt: $('dropAlt'), dropZone: $('dropZone'), fileInput: $('fileInput'),
   zipInfo: $('zipInfo'), resultsCard: $('resultsCard'), resultsTitle: $('resultsTitle'), progressText: $('progressText'),
   progressBar: $('progressBar'), banner: $('banner'), body: $('resultsBody'),
   specSourceText: $('specSourceText'), loadSpecsBtn: $('loadSpecsBtn'), clearSpecsBtn: $('clearSpecsBtn'), specFileInput: $('specFileInput'),
@@ -48,19 +49,40 @@ const java = { compileStudent, compileDriver, runStudent };
 
 // Assignments: "Any assignment" is built in; the rest come from your private
 // repository's zip via "Load assignments" (see js/spec-store.js).
+// Two dropdowns: Assignment (your assignments + "Any assignment") and FRQ (grouped by set).
+// Picking in one clears the other; currentKey() is whichever one is picked.
+const ASSIGN_NONE = '', FRQ_NONE = '';
+
 function fillSpecs(want) {
   const list = specList();
+  const assigns = list.filter((s) => !s.frq);
+  const frqs = list.filter((s) => s.frq);
+  const option = (value, text, cls) => { const o = document.createElement('option'); o.value = value; o.textContent = text; if (cls) o.className = cls; return o; };
+
   els.specSelect.innerHTML = '';
-  for (const s of list) {
-    const opt = document.createElement('option');
-    opt.value = s.key;
-    opt.textContent = s.label;
-    els.specSelect.append(opt);
+  els.specSelect.append(option(ASSIGN_NONE, '— Choose an assignment —', 'placeholder'));
+  for (const s of assigns) els.specSelect.append(option(s.key, s.label));
+
+  els.frqSelect.innerHTML = '';
+  els.frqSelect.append(option(FRQ_NONE, '— Choose an FRQ —', 'placeholder'));
+  const groups = new Map();
+  for (const s of frqs) {
+    const g = s.group || { name: 'FRQs', order: 9999 };
+    if (!groups.has(g.name)) groups.set(g.name, { ...g, items: [] });
+    groups.get(g.name).items.push(s);
   }
+  for (const g of [...groups.values()].sort((a, b) => a.order - b.order)) {
+    const og = document.createElement('optgroup');
+    og.label = g.name;
+    for (const s of g.items) og.append(option(s.key, s.label));
+    els.frqSelect.append(og);
+  }
+  els.frqField.hidden = !frqs.length;
+
   // older saved choices were plain file names
   const saved = want || localGet('grader:lastSpec') || '';
   const match = list.find((s) => s.key === saved || s.file === saved.replace(/^\.\//, '') || s.file === saved);
-  els.specSelect.value = (match || list[0]).key;
+  setKey((match || assigns[0] || list[0]).key);
 
   const info = privateInfo();
   const parts = [];
@@ -72,6 +94,24 @@ function fillSpecs(want) {
   els.clearSpecsBtn.hidden = !info;
 }
 
+function currentKey() { return els.frqSelect.value || els.specSelect.value || specList().find((s) => s.builtIn).key; }
+
+/** Shows the key in its own dropdown and clears the other one. */
+function setKey(key) {
+  const isFrq = key.startsWith('frq:');
+  els.specSelect.value = isFrq ? ASSIGN_NONE : key;
+  els.frqSelect.value = isFrq ? key : FRQ_NONE;
+  if (!isFrq && els.specSelect.value !== key) els.specSelect.selectedIndex = Math.min(1, els.specSelect.options.length - 1);
+}
+
+/** The drop box says what to drop for the kind of assignment picked. */
+function updateDropText() {
+  const frq = !!state.spec?.frq;
+  els.dropTitle.textContent = frq ? 'Drop the FRQ Writer .csv or the Canvas .zip here' : 'Drop the Canvas submissions .zip here';
+  els.dropHint.textContent = frq ? 'or click to choose it' : 'or click to choose it · Canvas → Assignment → Download Submissions';
+  els.dropAlt.hidden = !frq;
+}
+
 async function chooseSpec(key) {
   try {
     await loadSpec(key);
@@ -79,10 +119,12 @@ async function chooseSpec(key) {
     console.error(err);
     showBanner(`Could not open that assignment: ${escapeHtml(err.message || String(err))}`);
     const fallback = specList().find((s) => s.builtIn);
-    els.specSelect.value = fallback.key;
-    await loadSpec(fallback.key);
+    key = fallback.key;
+    await loadSpec(key);
   }
-  localSet('grader:lastSpec', els.specSelect.value);
+  setKey(key);
+  updateDropText();
+  localSet('grader:lastSpec', key);
   // An FRQ Writer CSV can hold more than one question (Unit 2: ParkingGarage and WaterBottle),
   // so the students are built again for the FRQ just picked.
   if (state.csv) { if (!studentsFromCsv()) return; }
@@ -91,9 +133,10 @@ async function chooseSpec(key) {
 }
 
 fillSpecs();
-await chooseSpec(els.specSelect.value);
+await chooseSpec(currentKey());
 
-els.specSelect.addEventListener('change', () => chooseSpec(els.specSelect.value));
+els.specSelect.addEventListener('change', () => { if (els.specSelect.value) chooseSpec(els.specSelect.value); });
+els.frqSelect.addEventListener('change', () => { if (els.frqSelect.value) chooseSpec(els.frqSelect.value); });
 
 els.loadSpecsBtn.addEventListener('click', () => els.specFileInput.click());
 els.specFileInput.addEventListener('change', async () => {
@@ -105,17 +148,16 @@ els.specFileInput.addEventListener('change', async () => {
   try {
     const { count, skipped, frqs, frqProblems } = await loadPrivate(files, window.JSZip);
     hideBanner();
-    const current = els.specSelect.value;
-    fillSpecs(current);
-    await chooseSpec(els.specSelect.value);
+    fillSpecs(currentKey());
+    await chooseSpec(currentKey());
     const msgs = [];
     if (skipped) msgs.push(`Loaded ${count} assignments. ${skipped} listed in index.js could not be found in the zip.`);
-    if (frqs) msgs.push(`Loaded ${frqs} FRQ${frqs === 1 ? '' : 's'}; pick one from the Assignment list.`);
+    if (frqs) msgs.push(`Loaded ${frqs} FRQ${frqs === 1 ? '' : 's'}; pick one from the FRQ list.`);
     if (frqProblems?.length) msgs.push(`Some FRQs were skipped: ${frqProblems.join('; ')}.`);
     if (msgs.length) showBanner(escapeHtml(msgs.join(' ')));
   } catch (err) {
     console.error(err);
-    fillSpecs(els.specSelect.value);
+    fillSpecs(currentKey());
     showBanner(escapeHtml(err.message || String(err)));
   } finally {
     els.loadSpecsBtn.disabled = false;
@@ -125,7 +167,7 @@ els.clearSpecsBtn.addEventListener('click', async () => {
   if (!confirm('Remove the loaded assignments (and mailer settings) from this browser? Load the zip again to get them back.')) return;
   clearPrivate();
   fillSpecs();
-  await chooseSpec(els.specSelect.value);
+  await chooseSpec(currentKey());
 });
 
 startJava((msg) => setJavaStatus('wait', msg))
@@ -191,7 +233,7 @@ function studentsFromCsv() {
   state.zipSize = csv.size;
   els.zipInfo.hidden = false;
   if (!spec.frq) {
-    els.zipInfo.textContent = `${csv.name} — FRQ Writer submissions. Pick the FRQ from the Assignment list.`;
+    els.zipInfo.textContent = `${csv.name} — FRQ Writer submissions. Pick the FRQ from the FRQ list.`;
     renderAll();
     return false;
   }

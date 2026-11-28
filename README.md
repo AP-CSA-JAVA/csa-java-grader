@@ -53,7 +53,7 @@ Adding an assignment and testing changes are explained in the private repository
 FRQs are graded **one rubric point at a time**, like an AP reader would (same scores as the desktop FRQ grader):
 
 1. On GitHub, open the private **frq-grader** repository → **Code → Download ZIP**.
-2. Click **Load assignments** and choose that zip. Your FRQs join the Assignment list (for example *FRQ 5.D: CultureSample … assessed*).
+2. Click **Load assignments** and choose that zip. Your FRQs appear in their own **FRQ** list under the Assignment list, grouped by set (Unit 2 … Unit 5, AP Set 1 …), for example *FRQ 5.D: CultureSample … assessed*. Picking an FRQ clears the Assignment list and the other way round.
    They're added next to the assignments you already loaded, not instead of them. Only each FRQ's config, grader and support classes are kept,
    never the answer keys.
 3. Pick the FRQ, drop the Canvas zip, **Grade all**.
@@ -68,7 +68,7 @@ Email students work as for any other assignment.
 You don't need a Canvas zip for FRQs written in the FRQ Writer:
 
 1. In the Submissions Google Sheet: **File → Download → Comma-separated values**.
-2. Pick the FRQ from the Assignment list and drop the `.csv` where the Canvas zip goes.
+2. Pick the FRQ from the FRQ list and drop the `.csv` in the drop box (with an FRQ picked, it takes the FRQ Writer .csv or a Canvas .zip).
 3. **Grade all.**
 
 Each student's code for each part goes into the FRQ's starter file, with their Name and Period in the header, the same way
