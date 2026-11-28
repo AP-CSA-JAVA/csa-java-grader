@@ -63,9 +63,39 @@ Each student gets a score out of the FRQ's points. Open a row to see every rubri
 finish shows **?** for you to check. Style issues are listed but not scored. Copy for Canvas, correction sheets, the class summary, Export CSV and
 Email students work as for any other assignment.
 
+### FRQ Writer submissions (in-class FRQs)
+
+You don't need a Canvas zip for FRQs written in the FRQ Writer:
+
+1. In the Submissions Google Sheet: **File → Download → Comma-separated values**.
+2. Pick the FRQ from the Assignment list and drop the `.csv` where the Canvas zip goes.
+3. **Grade all.**
+
+Each student's code for each part goes into the FRQ's starter file, with their Name and Period in the header, the same way
+frq-grader's `writer_to_zip.py` does it (so the scores match). Rows for other FRQs in the same Sheet are skipped, and if a
+student submitted twice, the last one is used. One CSV can hold two questions (Unit 2: ParkingGarage and WaterBottle): grade
+Q1, then pick Q2 from the list and the same CSV is used again. Which part fills which method comes from `writer_to_zip.py` in the
+frq-grader zip, so after you add an FRQ there, load the zip again.
+
+### Hand grading
+
+Most in-class code doesn't compile, so the automatic checks can't score it. **Hand grade** (next to Grade all, or in a student's
+details) opens one student at a time: their code on the left, with the lines the compiler complained about marked, and every rubric
+point on the right.
+
+- **✓ Earned** or **✗ Not earned** for each point. Your mark replaces the automatic one; **Auto** puts the automatic result back.
+- Type the reason the student will see. Reasons are saved for that rubric point, so next time it's one click (× forgets one).
+  Picking a saved reason marks the point ✗.
+- **Previous / Next** or the ← → keys move between students. With *Only students with untested points* ticked, students whose
+  points were all tested automatically are skipped. **Y** / **N** marks the next untested point.
+- Everything is saved as you go. The score, Copy for Canvas, correction sheets, the class summary, Canvas grades, Email students and
+  Export CSV all use your marks, and the student's feedback shows each point you marked with your reason. **Regrade** keeps your
+  marks; **Clear saved** removes them (it asks first).
+
 After you change an FRQ in frq-grader, download the zip and load it again. `frq-test.html` checks that FRQ grading runs in this browser.
-For checking graders on a computer with Java: `test/frq-node.mjs` (one FRQ, any student files) and `test/frq-page-node.mjs` (the whole page path,
-from the frq-grader zip and a Canvas zip).
+For checking graders on a computer with Java: `test/frq-node.mjs` (one FRQ, any student files), `test/frq-page-node.mjs` (the whole page path,
+from the frq-grader zip and a Canvas zip) and `test/writer-node.mjs` (an FRQ Writer CSV plus hand marks; `--compare` checks the
+files against `writer_to_zip.py`).
 
 ## Good to know
 

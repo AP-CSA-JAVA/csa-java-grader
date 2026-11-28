@@ -47,6 +47,7 @@ export function buildSheet(r, spec) {
     ],
     headerNote: !header ? '' : !header.present ? 'Header missing (−1)' : header.blank.length ? `Header incomplete (−${s.headerDeduction})` : 'Header complete',
     passed: s.checksPassed ?? 0,
+    byTeacher: !!(r.hand && Object.keys(r.hand).length),   // FRQ points scored by hand (js/hand-grade.js)
     total: s.checksTotal ?? 0,
     compiled: !!r.compile?.ok,
     items: [],
@@ -97,8 +98,8 @@ export function buildSheet(r, spec) {
         title: plainLabel(c.label),
         detail: c.detail || '',
         hint: c.hint || '',
-        context: run.label,
-        typed: typedSummary(run.stdin),
+        context: run.hand ? '' : run.label,      // the hand-graded rubric isn't a test run
+        typed: run.hand ? '' : typedSummary(run.stdin),
       });
     }
   }
@@ -235,7 +236,9 @@ function drawSheet(doc, sheet, lim, { firstPage, gradedOn }) {
   // ---- what passed ----
   size(10); font('normal'); color(INK);
   const failedChecks = sheet.total - sheet.passed;
-  const passedText = !sheet.compiled
+  const passedText = !sheet.compiled && sheet.byTeacher
+    ? `Your program did not compile, so your teacher scored the rubric by hand: ${sheet.passed} of ${sheet.total} points earned.`
+    : !sheet.compiled
     ? 'Your program did not compile, so the other checks could not run yet.'
     : !sheet.total ? 'Your program compiled.'
       : failedChecks > sheet.items.length && sheet.items.length

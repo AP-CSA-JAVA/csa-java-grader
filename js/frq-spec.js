@@ -45,6 +45,10 @@ export function frqToSpec(entry) {
     id: `FRQ-${entry.id}`,
     title: frqLabel(cfg, entry.folder),
     frq: true,
+    // FRQ Writer CSV support (js/writer-csv.js): which part fills which method, and the starter file
+    writer: entry.writer || null,
+    // every rubric point, so a point can be scored by hand even when the code didn't compile
+    rubric: cfg.parts.map((part) => ({ name: part.name || '', points: part.points.map((p) => ({ id: p.id, criterion: p.criterion || '', label: label(p.id) })) })),
     mode: 'points',
     maxPoints: ids.length,
     headerPenalty: cfg.require_header ? (cfg.header_penalty ?? 1) : 0,
