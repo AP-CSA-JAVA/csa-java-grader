@@ -21,6 +21,7 @@
 
 import { SPECS as BUILT_IN } from '../specs/index.js';
 import { isFrqConfig, frqLabel, frqToSpec } from './frq-spec.js';
+import { parseWriterTable, writerFor } from './writer-csv.js';
 
 const STORE_KEY = 'grader:privateSpecs';
 // FRQs come from the private frq-grader zip (its frq/**/*.json configs and grader/*.java files).
@@ -126,7 +127,7 @@ export async function loadPrivate(files, JSZip) {
       for (const entry of Object.values(zip.files)) {
         if (entry.dir || /(^|\/)(node_modules|__MACOSX)\//.test(entry.name)) continue;
         if (/\.js$/i.test(entry.name)) texts.set(entry.name, await entry.async('string'));
-        else if (/\.(json|java)$/i.test(entry.name)) frqTexts.set(entry.name, await entry.async('string'));
+        else if (/\.(json|java)$/i.test(entry.name) || /(^|\/)writer_to_zip\.py$/.test(entry.name)) frqTexts.set(entry.name, await entry.async('string'));
       }
     } else if (/\.js$/i.test(f.name)) {
       texts.set(f.webkitRelativePath || f.name, await f.text());
@@ -200,13 +201,21 @@ export async function loadPrivate(files, JSZip) {
 /**
  * FRQs in a zip: each .json config with student_class / grader_class / parts, plus the grader and
  * support .java files it names (found anywhere in the zip by file name, e.g. frq-grader's grader/).
- * Answer keys (key/) and starter files are never stored: only the files a config names.
+ * Answer keys (key/) are never stored. The starter file (the blank class students fill in) is kept
+ * with its FRQ, plus which part fills which method from writer_to_zip.py, so the FRQ Writer's
+ * Submissions CSV can be graded too (js/writer-csv.js).
  */
 let frqProblems = [];
 function findFrqs(frqTexts) {
   frqProblems = [];
   const javaByName = new Map();
-  for (const [path, text] of frqTexts) if (/\.java$/i.test(path) && !/(^|\/)key\//.test(path)) javaByName.set(baseName(path), text);
+  const starters = new Map();   // FRQ folder files (frq/**), the blank classes students fill in
+  let table = {};
+  for (const [path, text] of frqTexts) {
+    if (/\.java$/i.test(path) && !/(^|\/)key\//.test(path)) javaByName.set(baseName(path), text);
+    if (/\.java$/i.test(path) && /(^|\/)frq\//.test(path)) starters.set(baseName(path), text);
+    if (/writer_to_zip\.py$/.test(path)) table = parseWriterTable(text);
+  }
   const out = [];
   const seen = new Set();
   for (const [path, text] of [...frqTexts].sort(([a], [b]) => a.localeCompare(b))) {
@@ -222,7 +231,10 @@ function findFrqs(frqTexts) {
     if (missing.length) { frqProblems.push(`${id}: missing ${missing.join(', ')}`); continue; }
     seen.add(id);
     const folder = (path.split('/').slice(-2, -1)[0] || '').replace(/^frq$/i, '');
-    out.push({ id, folder, cfg, graderFiles, supportFiles });
+    const w = writerFor(table, cfg.student_class);
+    const starter = starters.get(`${cfg.student_class}.java`);
+    const writer = w && starter ? { ...w, cls: cfg.student_class, starter } : null;
+    out.push({ id, folder, cfg, graderFiles, supportFiles, writer });
   }
   return out;
 }

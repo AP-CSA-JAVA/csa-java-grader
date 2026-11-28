@@ -13,6 +13,8 @@ import { studentPdf, classPdf, sheetFileName } from './report-pdf.js';
 import { summaryPdf, summaryFileName } from './summary-pdf.js';
 import { initEmail } from './email.js';
 import { initCanvasGrades } from './canvas-grades.js';
+import { writerStudents } from './writer-csv.js';
+import { initHandGrade, applyMarks } from './hand-grade.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -21,7 +23,7 @@ const els = {
   progressBar: $('progressBar'), banner: $('banner'), body: $('resultsBody'),
   specSourceText: $('specSourceText'), loadSpecsBtn: $('loadSpecsBtn'), clearSpecsBtn: $('clearSpecsBtn'), specFileInput: $('specFileInput'),
   gradeBtn: $('gradeBtn'), exportBtn: $('exportBtn'), clearBtn: $('clearBtn'), printBtn: $('printBtn'), summaryBtn: $('summaryBtn'),
-  emailBtn: $('emailBtn'), canvasBtn: $('canvasBtn'),
+  emailBtn: $('emailBtn'), canvasBtn: $('canvasBtn'), handBtn: $('handBtn'),
 };
 
 const state = {
@@ -34,6 +36,8 @@ const state = {
   finals: new Map(),       // key -> overridden final score
   javaReady: false,
   grading: false,
+  csv: null,               // { text, name, size } when FRQ Writer submissions were dropped instead of a Canvas zip
+  handStash: new Map(),    // key -> hand marks, kept across Regrade
 };
 
 const java = { compileStudent, compileDriver, runStudent };
@@ -79,7 +83,11 @@ async function chooseSpec(key) {
     await loadSpec(fallback.key);
   }
   localSet('grader:lastSpec', els.specSelect.value);
+  // An FRQ Writer CSV can hold more than one question (Unit 2: ParkingGarage and WaterBottle),
+  // so the students are built again for the FRQ just picked.
+  if (state.csv) { if (!studentsFromCsv()) return; }
   if (state.students.length) { restoreSaved(); renderAll(); }
+  updateButtons();
 }
 
 fillSpecs();
@@ -151,17 +159,68 @@ function setJavaStatus(kind, text) {
 
 els.dropZone.addEventListener('click', () => els.fileInput.click());
 els.dropZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); els.fileInput.click(); } });
-els.fileInput.addEventListener('change', () => { if (els.fileInput.files[0]) openZip(els.fileInput.files[0]); });
+els.fileInput.addEventListener('change', () => { const f = els.fileInput.files[0]; els.fileInput.value = ''; if (f) openFile(f); });
 ['dragenter', 'dragover'].forEach((t) => els.dropZone.addEventListener(t, (e) => { e.preventDefault(); els.dropZone.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((t) => els.dropZone.addEventListener(t, (e) => { e.preventDefault(); els.dropZone.classList.remove('over'); }));
 els.dropZone.addEventListener('drop', (e) => {
-  const f = [...e.dataTransfer.files].find((x) => /\.zip$/i.test(x.name));
-  if (f) openZip(f); else showBanner('Please drop the .zip file that Canvas downloads.');
+  const f = [...e.dataTransfer.files].find((x) => /\.(zip|csv)$/i.test(x.name));
+  if (f) openFile(f); else showBanner('Please drop the .zip file that Canvas downloads, or the FRQ Writer Submissions .csv.');
 });
+
+function openFile(file) {
+  return /\.csv$/i.test(file.name) ? openCsv(file) : openZip(file);
+}
+
+// FRQ Writer submissions: the CSV from the Submissions Sheet (js/writer-csv.js)
+async function openCsv(file) {
+  if (state.grading) return;
+  hideBanner();
+  state.csv = { text: await file.text(), name: file.name, size: file.size };
+  if (!studentsFromCsv()) return;
+  els.resultsCard.hidden = false;
+  restoreSaved();
+  renderAll();
+  updateButtons();
+}
+
+/** Builds state.students from the dropped CSV for the FRQ that is picked. False if it can't. */
+function studentsFromCsv() {
+  const { csv, spec } = state;
+  state.students = [];
+  state.zipName = csv.name;
+  state.zipSize = csv.size;
+  els.zipInfo.hidden = false;
+  if (!spec.frq) {
+    els.zipInfo.textContent = `${csv.name} — FRQ Writer submissions. Pick the FRQ from the Assignment list.`;
+    renderAll();
+    return false;
+  }
+  if (!spec.writer) {
+    els.zipInfo.textContent = `${csv.name} — FRQ Writer submissions`;
+    showBanner('This FRQ has no FRQ Writer details (its starter file and parts). Download the frq-grader zip again and click <b>Load assignments</b> with it.');
+    renderAll();
+    return false;
+  }
+  let got;
+  try { got = writerStudents(csv.text, { ...spec.writer }); } catch (err) {
+    showBanner(`Could not read that CSV: ${escapeHtml(err.message || String(err))}`);
+    return false;
+  }
+  state.students = got.students;
+  els.zipInfo.textContent = `${csv.name} — FRQ Writer submissions, ${got.students.length} student${got.students.length === 1 ? '' : 's'} for ${spec.writer.id}`
+    + (got.skipped ? ` (${got.skipped} row${got.skipped === 1 ? '' : 's'} for other FRQs skipped)` : '');
+  const msgs = [];
+  if (!got.students.length) msgs.push(`No rows in this CSV are for this FRQ (${escapeHtml(spec.writer.id)}). Check the FRQ column, or pick another FRQ.`);
+  if (got.duplicates.length) msgs.push(`Submitted more than once, so the last one is used: ${escapeHtml(got.duplicates.join(', '))}.`);
+  if (got.problems.length) msgs.push(`Skipped: ${escapeHtml(got.problems.join('; '))}.`);
+  if (msgs.length) showBanner(msgs.join(' '));
+  return true;
+}
 
 async function openZip(file) {
   if (state.grading) return;
   hideBanner();
+  state.csv = null;
   try {
     state.students = await readCanvasZip(file, window.JSZip);
   } catch (err) {
@@ -214,6 +273,8 @@ function persist(inProgress = null) {
 
 els.clearBtn.addEventListener('click', () => {
   if (state.grading) return;
+  const marked = [...state.results.values()].filter((r) => r.hand && Object.keys(r.hand).length).length;
+  if (marked && !confirm(`Clear saved results? This also removes your hand grading for ${marked} student${marked === 1 ? '' : 's'}.`)) return;
   localStorage.removeItem(saveKey());
   state.results.clear();
   state.finals.clear();
@@ -259,6 +320,12 @@ async function gradeAll(onlyKey = null) {
       console.error(err);
       r = errorResult(st, err);
     }
+    // FRQs: every rubric point gets a ✓, ✗ or ? (for hand grading), and Regrade keeps your marks
+    if (state.spec.rubric && r.scores) {
+      if (state.handStash.has(st.key)) r.hand = state.handStash.get(st.key);
+      applyMarks(r, state.spec);
+    }
+    state.handStash.delete(st.key);
     state.results.set(st.key, r);
     persist(null);
     renderRow(st);
@@ -352,7 +419,8 @@ function renderRow(st, opts = {}) {
     const band = pct >= 0.9 ? 5 : pct >= 0.8 ? 4 : pct >= 0.7 ? 3 : 2;
     row.innerHTML = nameCell
       + `<td colspan="4" class="status-cell">${r.compile?.ok ? 'Compiles' : '<b>Does not compile</b>'} · ${s.points} of ${s.maxPoints} points`
-      + `${s.review ? ` · <b>${s.review}</b> to check by hand` : ''}</td>`
+      + `${s.review ? ` · <b>${s.review}</b> to check by hand` : ''}`
+      + `${r.hand && Object.keys(r.hand).length ? ` · ${Object.keys(r.hand).length} scored by you` : ''}</td>`
       + `<td><span class="score sc-${band} score-big">${s.points}/${s.maxPoints}</span></td>`
       + `<td>${finalInput(st.key, s.points, s.maxPoints)}</td>`
       + `<td><button class="open-btn" type="button" aria-expanded="false" aria-label="Show details for ${escapeHtml(st.name)}">▾</button></td>`;
@@ -384,10 +452,7 @@ function wireRow(row, st) {
     if (details?.classList.contains('details')) toggleDetails(row, st, true);   // refresh feedback
   });
   row.querySelector('.open-btn')?.addEventListener('click', () => toggleDetails(row, st));
-  row.querySelector('[data-regrade]')?.addEventListener('click', () => {
-    state.results.delete(st.key);
-    gradeAll(st.key);
-  });
+  row.querySelector('[data-regrade]')?.addEventListener('click', () => regrade(st.key));
 }
 
 function finalInput(key, suggested, max = 5) {
@@ -426,15 +491,23 @@ function toggleDetails(row, st, forceOpen = false) {
     savePdf(studentPdf(window.jspdf.jsPDF, r, outSpec()), sheetFileName(r, outSpec()));
   });
   next.querySelector('[data-regrade]')?.addEventListener('click', () => {
-    state.results.delete(st.key);
     next.remove();
-    gradeAll(st.key);
+    regrade(st.key);
   });
+  next.querySelector('[data-hand]')?.addEventListener('click', () => hand.open(st.key));
+}
+
+/** Grades one student again, keeping any hand marks. */
+function regrade(key) {
+  const old = state.results.get(key);
+  if (old?.hand && Object.keys(old.hand).length) state.handStash.set(key, old.hand);
+  state.results.delete(key);
+  gradeAll(key);
 }
 
 function detailsHtml(r) {
   const spec = outSpec();
-  const checkLi = (c) => `<li class="${c.pass === null ? 'skip' : c.pass ? 'pass' : 'fail'}">${escapeHtml(c.label)}`
+  const checkLi = (c) => `<li class="${c.pass === null ? 'skip' : c.pass ? 'pass' : 'fail'}">${escapeHtml(c.label)}${c.byTeacher ? ' <span class="badge badge-hand">BY YOU</span>' : ''}`
     + `${c.detail ? `<span class="why">${escapeHtml(c.detail)}</span>` : ''}`
     + `${c.hint && c.pass === false ? `<span class="why hint">Hint: ${escapeHtml(c.hint)}</span>` : ''}</li>`;
 
@@ -486,7 +559,7 @@ function detailsHtml(r) {
   if (r.scores.mode === 'points') {
     const items = [...r.requirements, ...r.runs.flatMap((x) => x.checks)];
     const compileBox = r.compile.ok ? '' : `<pre class="out">${escapeHtml(r.compile.messages)}</pre>`;
-    const runs = r.runs.map((run) => `<details class="run"><summary>Show the test run (${escapeHtml(run.label)})</summary>`
+    const runs = r.runs.filter((run) => !run.hand).map((run) => `<details class="run"><summary>Show the test run (${escapeHtml(run.label)})</summary>`
       + `<pre class="out"><b>Typed:</b>\n${escapeHtml(truncate(run.stdin, 400))}</pre>`
       + `<pre class="out"><b>Program printed:</b>\n${escapeHtml(truncate(run.output.stdout, 4000)) || '(nothing)'}${run.output.exception ? `\n\n${escapeHtml(run.output.exception)}` : ''}</pre></details>`).join('');
     return `<div class="detail-grid">
@@ -496,7 +569,7 @@ function detailsHtml(r) {
       ${notes}
       <div class="feedback">
         <div class="feedback-head"><b>Feedback for the student</b>
-          <span><button class="btn btn-small" type="button" data-regrade>Regrade</button>
+          <span>${spec.rubric ? '<button class="btn btn-small" type="button" data-hand>Hand grade</button> ' : ''}<button class="btn btn-small" type="button" data-regrade>Regrade</button>
           <button class="btn btn-small" type="button" data-copy>Copy for Canvas</button>
           <button class="btn btn-small" type="button" data-pdf>Correction sheet (PDF)</button></span></div>
         <textarea readonly>${escapeHtml(fb)}</textarea>
@@ -550,6 +623,8 @@ function updateButtons() {
   els.emailBtn.disabled = els.printBtn.disabled;
   els.canvasBtn.disabled = els.printBtn.disabled;
   els.clearBtn.disabled = state.grading;
+  els.handBtn.hidden = !state.spec?.rubric;
+  els.handBtn.disabled = state.grading || ![...state.results.values()].some((r) => r.scores && r.compile);
 }
 
 // ---------------------------------------------------------------------
@@ -603,6 +678,25 @@ initEmail({
   escapeHtml,
   privateMailer,
 });
+
+// ---------------------------------------------------------------------
+// Hand grading (js/hand-grade.js): one student at a time, ✓ / ✗ each rubric point
+// ---------------------------------------------------------------------
+
+const hand = initHandGrade({
+  getStudents: () => state.students,
+  getResult: (key) => state.results.get(key),
+  setResult: (key, r) => {
+    state.results.set(key, r);
+    persist(null);
+    const st = state.students.find((s) => s.key === key);
+    if (st) renderRow(st);
+  },
+  getSpec: () => state.spec,
+  onChange: () => updateButtons(),
+  escapeHtml,
+});
+els.handBtn.addEventListener('click', () => hand.open());
 
 // ---------------------------------------------------------------------
 // Canvas grades (js/canvas-grades.js): CSV for Canvas → Grades → Import

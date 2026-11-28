@@ -37,14 +37,15 @@
         </div>
       </div>
 
-      <div id="dropZone" class="drop" tabindex="0" role="button" aria-label="Choose a Canvas submissions zip">
-        <input id="fileInput" type="file" accept=".zip" hidden>
+      <div id="dropZone" class="drop" tabindex="0" role="button" aria-label="Choose a Canvas submissions zip or FRQ Writer CSV">
+        <input id="fileInput" type="file" accept=".zip,.csv" hidden>
         <div class="drop-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
         </div>
         <div>
           <strong>Drop the Canvas submissions .zip here</strong>
           <span class="muted">or click to choose it · Canvas → Assignment → Download Submissions</span>
+          <span class="muted small drop-alt">FRQ Writer? Drop the Submissions Sheet's .csv instead (File → Download → Comma-separated values)</span>
         </div>
       </div>
 
@@ -61,6 +62,7 @@
         </div>
         <div class="actions">
           <button id="gradeBtn" class="btn btn-primary" type="button">Grade all</button>
+          <button id="handBtn" class="btn" type="button" hidden disabled title="One student at a time: their code next to the rubric, mark each point ✓ or ✗">Hand grade</button>
           <button id="printBtn" class="btn" type="button" disabled title="One PDF, two pages per student — print double-sided">Print correction sheets</button>
           <button id="summaryBtn" class="btn" type="button" disabled title="For you: every student's scores and the most common mistakes, in one PDF">Class summary (PDF)</button>
           <button id="emailBtn" class="btn" type="button" disabled title="Send each student their feedback and correction sheet">Email students</button>
@@ -206,6 +208,33 @@
     <div class="em-foot">
       <span id="cgCount" class="muted small"></span>
       <button id="cgDownload" class="btn btn-primary" type="button" disabled>Download CSV</button>
+    </div>
+  </dialog>
+
+  <dialog id="handDialog" class="hand-dialog" aria-labelledby="handTitle">
+    <div class="hand-top">
+      <h2 id="handTitle">Hand grade</h2>
+      <div class="hand-nav">
+        <button id="handPrev" class="btn btn-small" type="button" title="Previous student (←)">‹ Previous</button>
+        <select id="handPick" class="select" aria-label="Student"></select>
+        <button id="handNext" class="btn btn-small" type="button" title="Next student (→)">Next ›</button>
+        <label class="em-check small"><input id="handOnly" type="checkbox" checked> Only students with untested points</label>
+      </div>
+      <button id="handClose" class="btn btn-quiet" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="hand-body">
+      <div class="hand-left">
+        <div id="handCompile" class="hand-compile"></div>
+        <div id="handCode" class="hand-code" tabindex="0" aria-label="Student code"></div>
+      </div>
+      <div class="hand-right">
+        <div class="hand-score">Score <span id="handScore"></span></div>
+        <div id="handRubric"></div>
+      </div>
+    </div>
+    <div class="hand-foot muted small">
+      <span id="handCount"></span>
+      <span>Saved as you go · ← → move between students · Y / N marks the next untested point</span>
     </div>
   </dialog>
 

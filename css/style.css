@@ -249,3 +249,48 @@ details.run summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); 
 .cg-wide input[type=text] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .cg-skip td { color: var(--muted); }
 @media (max-width: 600px) { .em-settings { grid-template-columns: 1fr; } }
+
+/* ---------- hand grading (js/hand-grade.js) ---------- */
+.drop-alt { display: block; margin-top: 4px; }
+.badge-hand { background: var(--accent-soft); color: var(--accent); font-size: 0.68rem; }
+.hand-dialog {
+  width: min(1400px, 96vw); height: 92vh; max-height: 92vh; padding: 0; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--card); color: var(--ink);
+}
+.hand-dialog[open] { display: flex; flex-direction: column; }
+.hand-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.hand-top { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.hand-top h2 { margin: 0; font-size: 1.05rem; flex: 1 1 220px; }
+.hand-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hand-nav select { max-width: 320px; }
+.hand-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); min-height: 0; }
+.hand-left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.hand-compile { padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 0.85rem; }
+.hand-compile .ok { color: var(--s5); font-weight: 600; }
+.hand-compile pre { max-height: 180px; overflow: auto; }
+.hand-code { flex: 1; overflow: auto; background: var(--code-bg); font: 0.82rem/1.45 var(--mono); padding: 8px 0; white-space: pre; }
+.hand-code .hl { padding-right: 14px; }
+.hand-code .hl.err { background: var(--s2-bg); }
+.hand-code .ln { display: inline-block; width: 3.2em; padding-right: 0.8em; text-align: right; color: var(--muted); user-select: none; }
+.hand-right { overflow: auto; padding: 10px 16px 16px; }
+.hand-score { font-size: 1rem; margin-bottom: 6px; }
+.hand-score b { font-size: 1.5rem; }
+.hand-right h4 { margin: 14px 0 6px; font-size: 0.9rem; }
+.hp { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.hp.pass { border-left-color: var(--s5); }
+.hp.fail { border-left-color: var(--s2); }
+.hp.skip { border-left-color: var(--s3); background: var(--s3-bg); }
+.hp-head { display: flex; gap: 8px; font-size: 0.88rem; }
+.hp-id { font-weight: 700; font-family: var(--mono); }
+.hp-auto { margin: 3px 0 6px; }
+.hp-btns { display: flex; gap: 6px; margin-bottom: 6px; }
+.hp-yes.on { background: var(--s5); color: #fff; border-color: var(--s5); }
+.hp-no.on { background: var(--s2); color: #fff; border-color: var(--s2); }
+.hp-reason { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-size: 0.85rem; }
+.hp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.hp-chip { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; font-size: 0.78rem; }
+.hp-chip button { border: 0; background: var(--code-bg); color: var(--ink); padding: 2px 8px; cursor: pointer; font: inherit; }
+.hp-chip button:hover { background: var(--accent-soft); }
+.hp-chip .hp-x { padding: 2px 6px; color: var(--muted); }
+.hand-foot { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+@media (max-width: 900px) { .hand-body { grid-template-columns: 1fr; } .hand-left { max-height: 45vh; } }
