@@ -128,7 +128,7 @@ point on the right.
 
 After you change an FRQ in frq-grader, download the zip and load it again. `frq-test.html` checks that FRQ grading runs in this browser.
 For checking graders on a computer with Java: `test/frq-node.mjs` (one FRQ, any student files), `test/frq-page-node.mjs` (the whole page path,
-from the frq-grader zip and a Canvas zip) and `test/writer-node.mjs` (an FRQ Writer CSV plus hand marks; `--compare` checks the
+from the frq-grader zip and a Canvas zip), `test/auto-fix-node.mjs` (one case per kind of slip), `test/roster-match-node.mjs` (gradebook matching) and `test/writer-node.mjs` (an FRQ Writer CSV plus hand marks; `--compare` checks the
 files against `writer_to_zip.py`).
 
 ## Good to know
