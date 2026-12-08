@@ -252,6 +252,7 @@ details.run summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); 
 
 /* ---------- hand grading (js/hand-grade.js) ---------- */
 .drop-alt { display: block; margin-top: 4px; }
+.drop-alt[hidden] { display: none; }
 .badge-hand { background: var(--accent-soft); color: var(--accent); font-size: 0.68rem; }
 .hand-dialog {
   width: min(1400px, 96vw); height: 92vh; max-height: 92vh; padding: 0; border: 1px solid var(--line);

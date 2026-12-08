@@ -7,6 +7,7 @@ import { outputSpec, specTitle, specSlug } from './assignment-name.js';
 import { CONFIG } from './config.js';
 import { specList, privateInfo, privateMailer, importSpec, loadPrivate, clearPrivate } from './spec-store.js';
 import { readCanvasZip } from './canvas-zip.js';
+import { isSingleZipOrCsv, zipLooseFiles, fromInput, fromDrop } from './loose-files.js';
 import { gradeStudent, feedbackText } from './grader.js';
 import { startJava, compileStudent, compileDriver, runStudent, harnessVersion } from './runner.js';
 import { studentPdf, classPdf, sheetFileName } from './report-pdf.js';
@@ -199,15 +200,42 @@ function setJavaStatus(kind, text) {
 // Zip input
 // ---------------------------------------------------------------------
 
-els.dropZone.addEventListener('click', () => els.fileInput.click());
-els.dropZone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); els.fileInput.click(); } });
-els.fileInput.addEventListener('change', () => { const f = els.fileInput.files[0]; els.fileInput.value = ''; if (f) openFile(f); });
+els.dropZone.addEventListener('click', (e) => { if (e.target.closest('#folderLink')) return; els.fileInput.click(); });
+els.dropZone.addEventListener('keydown', (e) => { if (e.target.closest('#folderLink')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); els.fileInput.click(); } });
+els.fileInput.addEventListener('change', () => { const list = fromInput(els.fileInput.files); els.fileInput.value = ''; openList(list); });
+$('folderLink').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); $('folderInput').click(); });
+$('folderInput').addEventListener('change', () => { const list = fromInput($('folderInput').files); $('folderInput').value = ''; openList(list); });
 ['dragenter', 'dragover'].forEach((t) => els.dropZone.addEventListener(t, (e) => { e.preventDefault(); els.dropZone.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((t) => els.dropZone.addEventListener(t, (e) => { e.preventDefault(); els.dropZone.classList.remove('over'); }));
-els.dropZone.addEventListener('drop', (e) => {
-  const f = [...e.dataTransfer.files].find((x) => /\.(zip|csv)$/i.test(x.name));
-  if (f) openFile(f); else showBanner('Please drop the .zip file that Canvas downloads, or the FRQ Writer Submissions .csv.');
+els.dropZone.addEventListener('drop', async (e) => {
+  let list;
+  try { list = await fromDrop(e.dataTransfer); } catch (err) {
+    showBanner(`Could not read what was dropped: ${escapeHtml(err.message || String(err))}`);
+    return;
+  }
+  openList(list);
 });
+
+/** One Canvas .zip or FRQ Writer .csv opens as before; anything else (loose files, folders) is zipped first. */
+async function openList(list) {
+  if (!list.length) return;
+  if (isSingleZipOrCsv(list)) return openFile(list[0].file);
+  const zips = list.filter((x) => /\.(zip|csv)$/i.test(x.file.name));
+  if (zips.length && zips.length === list.length) {
+    showBanner('Please choose just one .zip or .csv at a time.');
+    return;
+  }
+  const keep = list.filter((x) => !/\.csv$/i.test(x.file.name));
+  if (!keep.some((x) => /\.(java|zip)$/i.test(x.file.name))) {
+    showBanner('No .java files there. Choose the student\'s .java files (or their folder), the Canvas .zip, or the FRQ Writer .csv.');
+    return;
+  }
+  try {
+    return openFile(await zipLooseFiles(keep, window.JSZip));
+  } catch (err) {
+    showBanner(`Could not read those files: ${escapeHtml(err.message || String(err))}`);
+  }
+}
 
 function openFile(file) {
   return /\.csv$/i.test(file.name) ? openCsv(file) : openZip(file);
