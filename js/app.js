@@ -12,7 +12,7 @@ import { gradeStudent, feedbackText } from './grader.js';
 import { startJava, compileStudent, compileDriver, runStudent, harnessVersion } from './runner.js';
 import { studentPdf, classPdf, sheetFileName } from './report-pdf.js';
 import { summaryPdf, summaryFileName } from './summary-pdf.js';
-import { initEmail } from './email.js';
+import { initEmail, canvasIdFor, rosterPickerHtml, wireRosterPicker } from './email.js';
 import { initCanvasGrades } from './canvas-grades.js';
 import { writerStudents } from './writer-csv.js';
 import { initHandGrade, applyMarks } from './hand-grade.js';
@@ -304,9 +304,38 @@ async function openZip(file) {
   els.zipInfo.textContent = `${file.name} — ${state.students.length} student${state.students.length === 1 ? '' : 's'}, ${files} files`;
   els.resultsCard.hidden = false;
   restoreSaved();
+  rosterNames();
   renderAll();
   updateButtons();
 }
+
+// ---------------------------------------------------------------------
+// Loose files (no Canvas ID in the file names): the name comes from the roster
+// (your Canvas gradebook export, loaded in Email students or Canvas grades),
+// matched by the header's Name line, or picked from the dropdown in the row.
+// ---------------------------------------------------------------------
+
+function roster() { return localGetJSON('grader:roster'); }
+
+/** Gives each loose student their roster name (or back their file/folder label). */
+function rosterNames() {
+  const r = roster();
+  for (const st of state.students) {
+    if (!st.loose) continue;
+    const id = canvasIdFor(st, r);
+    const e = id ? r.rows[id] : null;
+    st.name = e ? (e.name || e.canvas?.student || id) : (st.headerName || st.label);
+    const res = state.results.get(st.key);
+    if (res) res.name = st.name;
+  }
+}
+
+window.addEventListener('grader:roster-changed', () => {
+  if (!state.students.some((s) => s.loose)) return;
+  rosterNames();
+  renderAll();
+});
+wireRosterPicker(els.body, () => state.students, () => {});
 
 // ---------------------------------------------------------------------
 // Saved progress (so a reload after a frozen tab picks up where it left off)
@@ -466,7 +495,8 @@ function renderRow(st, opts = {}) {
     + `${st.late ? '<span class="badge badge-late">LATE</span>' : ''}`
     + `${r?.stuck ? '<span class="badge badge-stuck">CHECK</span>' : ''}`
     + `${r?.newerJava ? `<span class="badge badge-newer" title="${escapeHtml(r.newerJava.compiled ? 'Uses Java newer than 8; graded as Java 17 with no penalty' : 'Also uses Java newer than 8')}">${r.newerJava.compiled ? 'JAVA 17' : 'NEWER JAVA'}</span>` : ''}`
-    + `<div class="student-files">${escapeHtml(files)}</div></td>`;
+    + `<div class="student-files">${escapeHtml(files)}</div>`
+    + `${st.loose ? rosterPickerHtml(st, roster(), escapeHtml) : ''}</td>`;
 
   if (opts.running) {
     row.innerHTML = `${nameCell}<td colspan="7" class="status-cell"><span class="spinner"></span>${escapeHtml(opts.running)}…</td>`;

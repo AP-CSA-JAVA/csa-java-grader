@@ -15,7 +15,7 @@
 // and it shows every change for you to approve before saving anything.
 // =====================================================================
 
-import { parseRoster, canvasIdFor, rosterPickerHtml, wireRosterPicker, sameName } from './email.js';
+import { parseRoster, canvasIdFor, rosterPickerHtml, wireRosterPicker, sameName, rosterChanged } from './email.js';
 
 const ROSTER_KEY = 'grader:roster';     // shared with Email students
 const NEW_ASSIGNMENT = '__new__';
@@ -54,6 +54,7 @@ export function initCanvasGrades(app) {
     if (!f) return;
     try {
       localSetJSON(ROSTER_KEY, parseRoster(await f.text(), f.name));
+      rosterChanged();
       els.note.textContent = '';
     } catch (err) {
       els.note.textContent = err.message || String(err);

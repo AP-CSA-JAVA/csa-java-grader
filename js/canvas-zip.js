@@ -8,6 +8,8 @@
 // A student's own .zip inside the Canvas zip is opened too.
 // =====================================================================
 
+import { readHeader } from './header.js';
+
 const CANVAS_NAME = /^([^_/]+?)(_late)?_(\d+)_(\d+)_(.+)$/i;
 const TEXT_EXT = new Set(['java', 'txt', 'md']);
 
@@ -44,7 +46,7 @@ export async function readCanvasZip(data, JSZipLib) {
       original = base;
     }
 
-    if (!students.has(key)) students.set(key, { key, name, late, files: [] });
+    if (!students.has(key)) students.set(key, m ? { key, name, late, files: [] } : { key, name, late, files: [], loose: true, label: name });
     const student = students.get(key);
     student.late = student.late || late;
 
@@ -61,7 +63,15 @@ export async function readCanvasZip(data, JSZipLib) {
   }
 
   const list = [...students.values()];
-  for (const s of list) s.files = dedupeResubmissions(s.files);
+  for (const s of list) {
+    s.files = dedupeResubmissions(s.files);
+    if (s.loose) {
+      // No Canvas ID in the file names: the roster is matched by the header name (js/email.js canvasIdFor),
+      // and a pick made by hand is remembered for these exact files (fingerprint).
+      s.headerName = headerNameOf(s.files);
+      s.fingerprint = fingerprint(s.files);
+    }
+  }
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -90,6 +100,29 @@ function dedupeResubmissions(files) {
     if (!prev || ver >= prev.ver) best.set(stem.toLowerCase(), { ver, file: { ...f, cleanName: stem } });
   }
   return [...[...best.values()].map((b) => b.file), ...others];
+}
+
+/** The Name (or @author) from the first .java file whose header has one filled in, or ''. */
+export function headerNameOf(files) {
+  for (const f of files) {
+    if (f.ext !== 'java' || !f.text) continue;
+    const field = readHeader(f.text).fields.find((x) => x.key === 'name');
+    if (field?.filled && field.value) return clean(field.value);
+    // a lone "Name: ..." or "@author ..." comment, which readHeader doesn't count as a header
+    const top = f.text.split('\n').slice(0, 40).join('\n');
+    const m = top.match(/^\s*(?:\/\/|\/?\*+)?\s*(?:@author\s+|(?:student\s+)?name\s*[:=-]\s*)([^\n*]+)/im);
+    if (m && !/\[|your\s+name|todo/i.test(m[1]) && clean(m[1])) return clean(m[1]);
+  }
+  return '';
+}
+function clean(v) { return String(v).replace(/[\s|*/=]+$/, '').trim(); }
+
+/** Short hash of the student's .java files, so a roster pick is remembered for these files only. */
+function fingerprint(files) {
+  let h = 5381;
+  const text = files.filter((f) => f.text != null).map((f) => `${f.cleanName || f.name}\n${f.text}`).sort().join('\u0000');
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
 }
 
 function isJunk(path) {
