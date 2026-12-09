@@ -93,6 +93,7 @@ export function initEmail(app) {
     try {
       const roster = parseRoster(await f.text(), f.name);
       localSetJSON(ROSTER_KEY, roster);
+      rosterChanged();
       els.note.textContent = '';
     } catch (err) {
       els.note.textContent = err.message;
@@ -102,6 +103,7 @@ export function initEmail(app) {
   });
   els.rosterClear.addEventListener('click', () => {
     localRemove(ROSTER_KEY);
+    rosterChanged();
     showRoster();
     renderRows();
   });
@@ -449,11 +451,38 @@ export function sameName(zipName, keys = []) {
  *    A student ID that isn't in the roster matches no one (shown as a problem to fix).
  */
 export function canvasIdFor(st, roster) {
-  if (!roster?.rows || !st) return null;
-  if (roster.rows[st.key]) return st.key;
-  if (!st.writer) return null;
+  return rosterMatch(st, roster).id;
+}
+
+/**
+ * The roster match and how it was made: { id, how } with how one of
+ * 'canvas' (Canvas zip ID), 'picked' (you chose), 'sid' (FRQ Writer student ID),
+ * 'name' (FRQ Writer name), 'header' (the Name line in a loose file's header),
+ * 'folder' (a loose student's folder name, like AidenFoster). { id: null } when none.
+ *
+ * Loose files (dropped .java files or folders, not a Canvas zip) have no Canvas ID.
+ * They match the one roster student whose name fits the header's Name line
+ * (or the folder name); otherwise you pick the student from the dropdown.
+ */
+export function rosterMatch(st, roster) {
+  const none = { id: null, how: null };
+  if (!roster?.rows || !st) return none;
+  if (!st.loose && roster.rows[st.key]) return { id: st.key, how: 'canvas' };
+  if (!st.writer && !st.loose) return none;
   const picked = rosterFixes()[fixKey(st)];          // you picked this student by hand (rosterPickerHtml)
-  if (picked && roster.rows[picked]) return picked;
+  if (picked && roster.rows[picked]) return { id: picked, how: 'picked' };
+  if (st.loose) {
+    for (const [name, how] of [[st.headerName, 'header'], [st.label, 'folder']]) {
+      if (!name || /^student$/i.test(name)) continue;
+      const fits = Object.entries(roster.rows).filter(([, e]) => fitsLoose(name, e));
+      if (fits.length === 1) return { id: fits[0][0], how };
+    }
+    return none;
+  }
+  return { id: writerMatch(st, roster), how: st.sid ? 'sid' : 'name' };
+}
+
+function writerMatch(st, roster) {
   const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const sid = norm(st.sid);
   if (sid) {
@@ -467,6 +496,22 @@ export function canvasIdFor(st, roster) {
   return fits.length === 1 ? fits[0][0] : null;
 }
 
+/**
+ * A loose file's name fits a roster student exactly: "Maria Garcia", "Garcia, Maria", "Garcia Maria",
+ * or squashed like a folder name ("MariaGarcia", "GarciaMaria"). A middle name may be left off.
+ */
+function fitsLoose(name, e) {
+  const full = e?.canvas?.student || '';
+  const m = full.match(/^([^,]+),\s*(.+)$/);
+  if (!m) return !!e?.keys?.length && sameExact(name, e.keys);
+  const last = letters(m[1]);
+  const firsts = m[2].trim().split(/\s+/);
+  const forms = new Set();
+  for (const f of [letters(firsts[0]), letters(firsts.join(''))]) { forms.add(last + f); forms.add(f + last); }
+  const z = letters(String(name).replace(/,/g, ' '));
+  return z.length > 2 && forms.has(z);
+}
+
 // ---------------------------------------------------------------------
 // Fixing a match by hand: an FRQ Writer student whose ID isn't in the gradebook (a typo) gets a
 // dropdown of the roster in Canvas grades and Email students. The pick is remembered for that
@@ -474,6 +519,7 @@ export function canvasIdFor(st, roster) {
 // ---------------------------------------------------------------------
 
 function fixKey(st) {
+  if (st.loose) return `file:${st.fingerprint || letters(st.headerName || st.label || st.name)}`;
   const sid = String(st.sid || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return sid ? `sid:${sid}` : `name:${letters(st.name)}`;
 }
@@ -484,11 +530,18 @@ export function setRosterFix(st, id) {
   const all = rosterFixes();
   if (id) all[fixKey(st)] = id; else delete all[fixKey(st)];
   try { localStorage.setItem(FIX_KEY, JSON.stringify(all)); } catch { /* storage full */ }
+  rosterChanged();
+}
+
+/** Tells the page a roster or a pick changed, so loose students' names update in the table. */
+export function rosterChanged() {
+  if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new Event('grader:roster-changed'));
 }
 
 /** True when this student's match came from your pick. */
 export function isRosterFix(st, roster) {
   const id = rosterFixes()[fixKey(st)];
+  if (st?.loose) return !!(id && roster?.rows?.[id]);
   return !!(st?.writer && id && roster?.rows?.[id] && !roster.rows[st.key]);
 }
 
@@ -497,14 +550,23 @@ export function isRosterFix(st, roster) {
  * or "picked by you · undo" for one you matched. '' for everyone else. Wire it with wireRosterPicker.
  */
 export function rosterPickerHtml(st, roster, esc) {
-  if (!st?.writer || !roster?.rows) return '';
+  if (!(st?.writer || st?.loose) || !roster?.rows) return '';
   if (isRosterFix(st, roster)) return `<div class="muted small">Matched by you · <button type="button" class="btn-link" data-unfix="${esc(st.key)}">undo</button></div>`;
-  if (canvasIdFor(st, roster)) return '';
-  const opts = Object.entries(roster.rows).map(([id, e]) => [id, e.canvas?.student || e.name || id])
-    .sort((a, b) => a[1].localeCompare(b[1]))
-    .map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
-  return `<select class="select fix-pick" data-fix="${esc(st.key)}" aria-label="Pick who ${esc(st.name)} is">`
-    + `<option value="">Pick the student…</option>${opts}</select>`;
+  const { id, how } = rosterMatch(st, roster);
+  const select = (hidden) => {
+    const opts = Object.entries(roster.rows).map(([rid, e]) => [rid, e.canvas?.student || e.name || rid])
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([rid, n]) => `<option value="${esc(rid)}"${rid === id ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    return `<select class="select fix-pick" data-fix="${esc(st.key)}"${hidden ? ' hidden' : ''} aria-label="Pick who ${esc(st.label || st.name)} is">`
+      + `<option value="">Pick the student…</option>${opts}</select>`;
+  };
+  if (id && (how === 'header' || how === 'folder')) {
+    // matched automatically: say how, and let you change it
+    return `<div class="muted small fix-how">Matched by ${how === 'header' ? 'the header name' : 'the folder name'} · `
+      + `<button type="button" class="btn-link" data-change="${esc(st.key)}">change</button></div>${select(true)}`;
+  }
+  if (id) return '';
+  return (st.loose ? `<div class="muted small">No Canvas ID${st.headerName ? `; header says “${esc(st.headerName)}”` : ''}</div>` : '') + select(false);
 }
 
 /** One listener for a table that shows rosterPickerHtml cells. onChange re-renders. */
@@ -517,6 +579,12 @@ export function wireRosterPicker(tbody, getStudents, onChange) {
     if (st) { setRosterFix(st, sel.value); onChange(); }
   });
   tbody.addEventListener('click', (e) => {
+    const ch = e.target.closest('[data-change]');
+    if (ch) {
+      const sel = ch.parentElement?.nextElementSibling;
+      if (sel?.matches('select[data-fix]')) { ch.parentElement.hidden = true; sel.hidden = false; sel.focus(); }
+      return;
+    }
     const b = e.target.closest('[data-unfix]');
     if (!b) return;
     const st = find(b.dataset.unfix);
