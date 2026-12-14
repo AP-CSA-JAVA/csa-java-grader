@@ -10,7 +10,10 @@
  *   - a row whose FRQ column names a different FRQ is skipped (one Sheet can hold several FRQs)
  *   - the student's code for each part replaces the body of that part's method (or class) in the
  *     starter file, and Name / Period go into the starter's header
- *   - a later row from the same name replaces the earlier one
+ *   - a later row from the same student replaces the earlier one, unless the later row is blank
+ *     (an empty autosave submitted after the real one); then the earlier one is kept
+ *   - a student's own braces never stop the CSV from loading: only the starter's braces are matched,
+ *     and auto-fix (js/auto-fix.js partFixes) deals with missing or extra } in a part
  *
  * Which part fills which header comes from writer_to_zip.py itself (its FRQS table), read from the
  * frq-grader zip when it is loaded, so there is only one list to keep up to date.
@@ -83,8 +86,13 @@ function bodySpan(src, header) {
   throw new Error(`unbalanced braces after '${header}'`);
 }
 
-/** The student's whole .java file: the starter with each part's body and the header filled in. */
-export function buildSource(starter, parts, name, period, bodies) {
+/**
+ * The student's whole .java file: the starter with each part's body and the header filled in.
+ * Also returns where each part's code landed ({ id, header, first, last }, 1-based lines), worked
+ * out while inserting, so a student's own braces (missing or extra, common in an in-class FRQ)
+ * never stop the build. Only the starter's braces are matched.
+ */
+export function buildWithParts(starter, parts, name, period, bodies) {
   let src = String(starter);
   src = src.replace(/(\* Name:)[ \t]*/, (_, a) => `${a} ${name}`);
   src = src.replace(/(\* Period:)[ \t]*/, (_, a) => `${a} ${period}`);
@@ -92,16 +100,32 @@ export function buildSource(starter, parts, name, period, bodies) {
     const [s, e] = bodySpan(src, header);
     const at = src.indexOf(header);
     const lineStart = src.lastIndexOf('\n', at - 1) + 1;
-    return { s, e, body: bodies[pid] || '', base: ' '.repeat(at - lineStart) };
+    return { pid, header, s, e, body: bodies[pid] || '', base: ' '.repeat(at - lineStart) };
   });
   // last one first so the earlier offsets stay right
-  for (const { s, e, body, base } of spans.sort((a, b) => b.s - a.s)) {
+  const placed = [];
+  for (const { pid, header, s, e, body, base } of spans.sort((a, b) => b.s - a.s)) {
     const lines = body.trim() ? body.replace(/\r\n/g, '\n').replace(/\s+$/, '').split('\n') : [];
     const pad = `${base}    `;
     const indented = lines.map((l) => (l.trim() ? pad + l : '')).join('\n');
-    src = `${src.slice(0, s)}\n${indented}${indented ? '\n' : ''}${base}${src.slice(e)}`;
+    const inserted = `\n${indented}${indented ? '\n' : ''}${base}`;
+    const delta = inserted.split('\n').length - src.slice(s, e).split('\n').length;
+    // the line after the header's {, counted before any earlier part goes in
+    const first = src.slice(0, s).split('\n').length + 1;
+    src = `${src.slice(0, s)}${inserted}${src.slice(e)}`;
+    placed.push({ pid, header, s, first, count: lines.length, delta });
   }
-  return src;
+  // earlier parts went in after this one was placed, so add the lines they added
+  const where = placed.map(({ pid, header, s, first, count }) => {
+    const shift = placed.filter((q) => q.s < s).reduce((n, q) => n + q.delta, 0);
+    return { id: pid, header, first: first + shift, last: first + shift + count - 1 };
+  }).sort((a, b) => a.first - b.first);
+  return { text: src, parts: where };
+}
+
+/** The student's whole .java file: the starter with each part's body and the header filled in. */
+export function buildSource(starter, parts, name, period, bodies) {
+  return buildWithParts(starter, parts, name, period, bodies).text;
 }
 
 /**
@@ -121,7 +145,7 @@ const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '') || '
 /**
  * Students from an FRQ Writer CSV, shaped like readCanvasZip's (one .java file each).
  * @param writer { id, parts, starter, cls }   from the loaded FRQ (spec.writer)
- * @returns { students, skipped, duplicates: [names], problems: [text] }
+ * @returns { students, skipped, duplicates: [names], blankLater: [names], problems: [text] }
  */
 export function writerStudents(csvText, writer) {
   const rows = parseCsv(csvText);
@@ -135,6 +159,7 @@ export function writerStudents(csvText, writer) {
   const byKey = new Map();
   const duplicates = [];
   const problems = [];
+  const blankLater = [];
   let skipped = 0;
   for (const row of rows.slice(1)) {
     const cell = (i) => (i >= 0 ? (row[i] ?? '') : '');
@@ -154,17 +179,19 @@ export function writerStudents(csvText, writer) {
     // the student ID they signed in with (FRQ Writer asks for it); older Sheets have names only
     sid = String(sid || '').trim().replace(/\s+/g, '');
     const key = sid ? `writer:id:${sid.toLowerCase()}` : `writer:${slug(name)}`;
+    const blank = !Object.values(bodies).some((b) => String(b || '').trim());
+    if (byKey.has(key) && blank) { blankLater.push(name); continue; }
     if (byKey.has(key)) duplicates.push(name);
-    let text;
-    try { text = buildSource(writer.starter, writer.parts, name, String(period).trim(), bodies); } catch (err) {
+    let text, where;
+    try { ({ text, parts: where } = buildWithParts(writer.starter, writer.parts, name, String(period).trim(), bodies)); } catch (err) {
       problems.push(`${name}: ${err.message}`); continue;
     }
     const fileName = `${writer.cls}.java`;
     byKey.set(key, {
-      key, name, sid, late: false, period: String(period).trim(), writer: true, parts: partLines(text, writer.parts),
+      key, name, sid, late: false, period: String(period).trim(), writer: true, parts: where,
       files: [{ name: fileName, cleanName: fileName, ext: 'java', size: text.length, text, fromCanvas: '' }],
     });
   }
   const students = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
-  return { students, skipped, duplicates: [...new Set(duplicates)], problems };
+  return { students, skipped, duplicates: [...new Set(duplicates)], blankLater: [...new Set(blankLater)], problems };
 }
