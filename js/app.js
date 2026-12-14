@@ -282,6 +282,7 @@ function studentsFromCsv() {
   const msgs = [];
   if (!got.students.length) msgs.push(`No rows in this CSV are for this FRQ (${escapeHtml(spec.writer.id)}). Check the FRQ column, or pick another FRQ.`);
   if (got.duplicates.length) msgs.push(`Submitted more than once, so the last one is used: ${escapeHtml(got.duplicates.join(', '))}.`);
+  if (got.blankLater?.length) msgs.push(`A later row was blank, so the earlier answer is used: ${escapeHtml(got.blankLater.join(', '))}.`);
   if (got.problems.length) msgs.push(`Skipped: ${escapeHtml(got.problems.join('; '))}.`);
   if (msgs.length) showBanner(msgs.join(' '));
   return true;

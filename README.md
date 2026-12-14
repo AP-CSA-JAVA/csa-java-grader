@@ -73,7 +73,9 @@ You don't need a Canvas zip for FRQs written in the FRQ Writer:
 
 Each student's code for each part goes into the FRQ's starter file, with their Name and Period in the header, the same way
 frq-grader's `writer_to_zip.py` does it (so the scores match). Rows for other FRQs in the same Sheet are skipped, and if a
-student submitted twice, the last one is used. One CSV can hold two questions (Unit 2: ParkingGarage and WaterBottle): grade
+student submitted twice, the last one is used, unless the later row is blank (an empty autosave), in which case their earlier
+answer is kept. A student's own braces never stop the CSV from loading: a part with a missing or extra `}` still loads, and
+auto-fix deals with it. One CSV can hold two questions (Unit 2: ParkingGarage and WaterBottle): grade
 Q1, then pick Q2 from the list and the same CSV is used again. Which part fills which method comes from `writer_to_zip.py` in the
 frq-grader zip, so after you add an FRQ there, load the zip again.
 
@@ -97,6 +99,9 @@ intent is clear), compiles again, and tests every rubric point on the fixed code
 | a method or variable name with the wrong capitalization | the one declared name that differs only in capitalization |
 | `.length()` on an array, `.length` on a String, `.length()` on an ArrayList | `.length`, `.length()`, `.size()` |
 | a missing `}` where the indentation shows where the block ends | added at the end of the block's last line |
+| FRQ Writer: the part's own method header typed again inside the part | commented out, with its `{` (the grader supplies the header) |
+| FRQ Writer: a `}` with nothing left to close in that part | removed |
+| FRQ Writer: a `}` missing at the end of a part | added where the indentation shows, else at the end of the part's last line |
 
 A slip with more than one possible fix is left alone, so the code stays **Does not compile** and you hand grade it as before.
 Fixes never add or move a line.
@@ -128,7 +133,7 @@ point on the right.
 
 After you change an FRQ in frq-grader, download the zip and load it again. `frq-test.html` checks that FRQ grading runs in this browser.
 For checking graders on a computer with Java: `test/frq-node.mjs` (one FRQ, any student files), `test/frq-page-node.mjs` (the whole page path,
-from the frq-grader zip and a Canvas zip), `test/auto-fix-node.mjs` (one case per kind of slip), `test/roster-match-node.mjs` (gradebook matching) and `test/writer-node.mjs` (an FRQ Writer CSV plus hand marks; `--compare` checks the
+from the frq-grader zip and a Canvas zip), `test/auto-fix-node.mjs` (one case per kind of slip), `test/roster-match-node.mjs` (gradebook matching), `test/writer-braces-node.mjs` (missing / extra braces, a retyped header and a blank later row in an FRQ Writer CSV) and `test/writer-node.mjs` (an FRQ Writer CSV plus hand marks; `--compare` checks the
 files against `writer_to_zip.py`).
 
 ## Good to know
