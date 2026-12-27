@@ -178,7 +178,7 @@ export async function gradeStudent(student, spec, java, onStep = () => {}) {
     onStep('Auto-fixing');
     const mine = studentSources.find((x) => x.cls === spec.mainClass) || studentSources[0];
     const others = sources.filter((x) => x !== mine).map((x) => ({ fileName: x.fileName, text: x.text }));
-    const af = await autoFix(java, { fileName: mine.fileName, text: mine.text }, others, javaLevel);
+    const af = await autoFix(java, { fileName: mine.fileName, text: mine.text }, others, javaLevel, { parts: student.parts });
     // FRQ Writer: say "Part a, line 2" rather than a line of the whole file the student never saw
     for (const f of af.fixes) {
       const p = (student.parts || []).find((x) => f.line >= x.first && f.line <= x.last);

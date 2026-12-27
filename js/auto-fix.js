@@ -16,6 +16,11 @@
  *   getscore() for getScore(), Count for count       the one declared name that differs only in capitalization
  *   length / length() / size() mixed up              the right one for an array, a String or an ArrayList
  *   }  missing, where the indentation shows it       added at the end of the block's last line
+ *
+ * FRQ Writer parts (when the grader passes where each part sits), before the first compile:
+ *   the method header typed again in its own part     commented out, with its { (the grader supplies it)
+ *   }  with nothing left to close in the part          removed
+ *   }  missing at the end of a part                    added where the indentation shows, else at the part's end
  */
 
 const MAX_ROUNDS = 8;
@@ -178,17 +183,86 @@ function braceFix(lines) {
 }
 
 /**
+ * Brace fixes inside each FRQ Writer part. The student typed only the part's body, so its braces
+ * must balance on their own; when they don't, the class around it breaks and nothing compiles.
+ * @param parts [{ id, header, first, last }] 1-based lines of each part in the built file
+ * @returns [{ line, before, after, why }] (lines is changed in place; no line is added or removed)
+ */
+export function partFixes(lines, parts) {
+  const fixes = [];
+  const set = (i, after, why) => {
+    if (after === lines[i]) return;
+    fixes.push({ line: i + 1, before: lines[i], after, why });
+    lines[i] = after;
+  };
+  for (const p of parts || []) {
+    if (!(p.last >= p.first)) continue;
+    const from = p.first - 1, to = p.last - 1;
+    const codeAt = () => codeOnly(lines.join('\n')).split('\n');
+    let code = codeAt();
+    const codeLines = [];
+    for (let i = from; i <= to; i++) if (code[i].trim()) codeLines.push(i);
+    if (!codeLines.length) continue;
+
+    // 1. The part's own method header typed again (only for a method part, not a whole class)
+    const name = /\bclass\b/.test(p.header || '') ? null : (String(p.header || '').match(/(\w+)\s*\(/) || [])[1];
+    const first = codeLines[0];
+    if (name && new RegExp(`^\\s*(?:(?:public|private|protected|static|final)\\s+)*[\\w<>\\[\\]]+\\s+${name}\\s*\\([^;]*$`).test(code[first])) {
+      const why = 'method header typed again: the grader already has it';
+      set(first, lines[first].replace(/^(\s*)/, '$1// '), why);
+      if (!/\{/.test(code[first]) && codeLines[1] != null && code[codeLines[1]].trim() === '{') {
+        set(codeLines[1], lines[codeLines[1]].replace(/^(\s*)/, '$1// '), why);
+      }
+      code = codeAt();
+    }
+
+    // 2. } with nothing left to close in this part
+    let depth = 0;
+    for (let i = from; i <= to; i++) {
+      let line = lines[i], removed = 0;
+      for (let k = 0; k < code[i].length; k++) {
+        const ch = code[i][k];
+        if (ch === '{') depth++;
+        else if (ch === '}') {
+          if (depth === 0) {
+            const at = k - removed;
+            line = line.slice(0, at) + line.slice(at + 1);
+            removed++;
+          } else depth--;
+        }
+      }
+      if (removed) set(i, line.trimEnd(), `extra } (Part ${p.id} has nothing left for it to close)`);
+    }
+
+    // 3. } missing: where the indentation shows, else at the end of the part
+    for (let n = depth; n > 0; n--) {
+      const slice = lines.slice(from, to + 1);
+      const b = braceFix([...slice, `${' '.repeat(Math.max(0, (lines[from].length - lines[from].trimStart().length) - 4))}}`]);
+      if (b && b.lineNo - 1 < slice.length) set(from + b.lineNo - 1, b.line, b.why);
+      else {
+        code = codeAt();
+        let last = to;
+        while (last > from && !code[last].trim()) last--;
+        set(last, `${lines[last].trimEnd()} }`, `missing } at the end of Part ${p.id}`);
+      }
+    }
+  }
+  return fixes;
+}
+
+/**
  * Tries to make the student's file compile.
  * @param java     { compileStudent(sources, level) }
  * @param file     { fileName, text }       the student's class
  * @param others   [{ fileName, text }]     support classes, compiled alongside and never changed
  * @param level    '8' or '17'
+ * @param opts     { parts }: where each FRQ Writer part sits (see partFixes)
  * @returns { ok, text, fixes: [{ line, before, after, why }], compile, rounds }
  */
-export async function autoFix(java, file, others = [], level = '8') {
+export async function autoFix(java, file, others = [], level = '8', opts = {}) {
   let lines = file.text.replace(/\r\n/g, '\n').split('\n');
   const original = [...lines];
-  const fixes = [];
+  const fixes = partFixes(lines, opts.parts);
   const names = declaredNames([file.text, ...others.map((o) => o.text)].join('\n'));
   let compile = null;
   for (let round = 0; round < MAX_ROUNDS; round++) {
