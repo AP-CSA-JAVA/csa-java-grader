@@ -77,6 +77,10 @@ export const CONFIG = {
   frqAutoFixPenalty: 0,      // points off per fix (e.g. 1)
   frqAutoFixPenaltyMax: 2,   // never more than this in all, when frqAutoFixPenalty is used
 
+  // ---------- FRQ class totals (js/class-totals.js) ----------
+  // The MCQ Exam Apps Script, which writes the "CSA Class Totals" Sheet (same URL as submitUrl in frq-toolkit's mcq-config.js).
+  classTotalsUrl: 'https://script.google.com/macros/s/AKfycby0SNcXapc4P1NKGDbDAYMrl2HopiTYq1poLEhmWSvKL3dT5ps4DeesB49gtX9OVQeU/exec',
+
   // ---------- Email students (setup: EMAIL-SETUP.md) ----------
   // Addresses come from the roster you load (a Canvas gradebook export).
   // If it has an Email column, that is used; otherwise <idColumn>@<domain>.
