@@ -16,6 +16,7 @@ import { initEmail, canvasIdFor, rosterPickerHtml, wireRosterPicker } from './em
 import { initCanvasGrades } from './canvas-grades.js';
 import { writerStudents } from './writer-csv.js';
 import { initHandGrade, applyMarks } from './hand-grade.js';
+import { initClassTotals } from './class-totals.js';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -43,6 +44,14 @@ const state = {
 };
 
 const java = { compileStudent, compileDriver, runStudent };
+
+// FRQ class totals for the quiz Sheet (js/class-totals.js): saved after grading, without names
+const classTotals = initClassTotals({
+  getStudents: () => state.students,
+  getResult: (key) => state.results.get(key),
+  getSpec: () => state.spec,
+  isGrading: () => state.grading,
+});
 
 // ---------------------------------------------------------------------
 // Start-up
@@ -128,7 +137,7 @@ async function chooseSpec(key) {
   localSet('grader:lastSpec', key);
   // An FRQ Writer CSV can hold more than one question (Unit 2: ParkingGarage and WaterBottle),
   // so the students are built again for the FRQ just picked.
-  if (state.csv) { if (!studentsFromCsv()) return; }
+  if (state.csv) { if (!studentsFromCsv()) { classTotals.refresh(); return; } }
   if (state.students.length) { restoreSaved(); renderAll(); }
   updateButtons();
 }
@@ -728,6 +737,7 @@ function updateButtons() {
   els.clearBtn.disabled = state.grading;
   els.handBtn.hidden = !state.spec?.rubric;
   els.handBtn.disabled = state.grading || ![...state.results.values()].some((r) => r.scores && r.compile);
+  classTotals.refresh();
 }
 
 // ---------------------------------------------------------------------

@@ -85,6 +85,17 @@ gradebook shows as a problem to fix instead of being guessed. Rows from before t
 name when exactly one student fits. To fix one, pick the right student from the dropdown on that row (in Canvas grades or Email
 students); the grader remembers the pick for that student ID on every FRQ, and **undo** takes it back.
 
+### Class totals (for choosing the next quiz)
+
+When every student has a ✓ or ✗ on every point, the grader saves how many earned each point to the **CSA Class Totals** Google
+Sheet. Only counts are sent: no names, IDs or scores. Test students are left out, and it needs at least 5 students.
+
+- **Set up once per computer:** click **Save class totals** and sign in with your Teacher Console email and passcode. The browser
+  keeps a key that can only save class totals, not your passcode.
+- After that it saves by itself, and updates the same rows if you change a mark. The line under the title says what happened.
+- A smaller file (three make-ups, say) never replaces the whole class unless you click **Save class totals** and agree.
+- The Sheet is written by the MCQ Exam script in frq-toolkit; its README covers that side.
+
 ### Auto-fix (code that doesn't compile because of small slips)
 
 When an FRQ doesn't compile, the grader fixes the small slips the AP scoring guidelines don't take points off for (when the

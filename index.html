@@ -65,6 +65,7 @@
         <div>
           <h2 id="resultsTitle">Results</h2>
           <p id="progressText" class="muted"></p>
+          <p id="totalsText" class="muted small" role="status" hidden></p>
         </div>
         <div class="actions">
           <button id="gradeBtn" class="btn btn-primary" type="button">Grade all</button>
@@ -73,6 +74,7 @@
           <button id="summaryBtn" class="btn" type="button" disabled title="For you: every student's scores and the most common mistakes, in one PDF">Class summary (PDF)</button>
           <button id="emailBtn" class="btn" type="button" disabled title="Send each student their feedback and correction sheet">Email students</button>
           <button id="canvasBtn" class="btn" type="button" disabled title="A CSV for Canvas → Grades → Import, built from your gradebook export">Canvas grades</button>
+          <button id="totalsBtn" class="btn" type="button" hidden title="How many students earned each rubric point, for choosing the next quiz. No names, IDs or scores.">Save class totals</button>
           <button id="exportBtn" class="btn" type="button" disabled>Export CSV</button>
           <button id="clearBtn" class="btn btn-quiet" type="button" title="Forget saved results for this zip">Clear saved</button>
         </div>
@@ -215,6 +217,23 @@
       <span id="cgCount" class="muted small"></span>
       <button id="cgDownload" class="btn btn-primary" type="button" disabled>Download CSV</button>
     </div>
+  </dialog>
+
+  <dialog id="totalsDialog" class="email-dialog totals-dialog" aria-labelledby="totalsTitle">
+    <div class="em-head">
+      <h2 id="totalsTitle">Connect class totals</h2>
+      <button id="totalsClose" class="btn btn-quiet" type="button" aria-label="Close">✕</button>
+    </div>
+    <form id="totalsForm">
+      <p class="muted small em-course-note">Use the email and passcode from your Teacher Console, once on this computer. After that, FRQ class totals
+        save by themselves. Only counts are sent, never names, IDs or scores. Your passcode isn't kept.</p>
+      <div class="em-settings">
+        <label>School email <input id="totalsEmail" type="email" autocomplete="username" required></label>
+        <label>Passcode <input id="totalsCode" type="password" autocomplete="current-password" required></label>
+      </div>
+      <p id="totalsNote" class="em-note" role="status"></p>
+      <div class="em-foot"><span></span><button class="btn btn-primary" type="submit">Connect</button></div>
+    </form>
   </dialog>
 
   <dialog id="handDialog" class="hand-dialog" aria-labelledby="handTitle">
